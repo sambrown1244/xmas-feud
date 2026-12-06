@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Christmas Family Feud</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+.top{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:12px max(3vw,14px)}
+.tabs{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+#play{padding:0 max(3vw,14px) 28px}
+.qbar{display:flex;align-items:center;gap:14px;margin:4px auto 14px;max-width:1240px}
+.rnd{flex:none;font-family:"Barlow Condensed";font-weight:800;letter-spacing:.06em;background:var(--red);border-radius:8px;padding:6px 12px;font-size:clamp(14px,1.4vw,20px);white-space:nowrap}
+.q{font-family:"Barlow Condensed";font-weight:800;font-size:clamp(24px,3.4vw,50px);line-height:1.05;text-wrap:balance;margin:0;flex:1}
+.frame{position:relative;max-width:1240px;margin:26px auto 0;padding:clamp(14px,2vw,26px);border-radius:26px;background:linear-gradient(180deg,var(--gold),var(--gold2));box-shadow:0 20px 60px rgba(0,0,0,.55),inset 0 2px 0 #fff3c4}
+.bulbs{position:absolute;inset:6px;border-radius:22px;pointer-events:none;background:radial-gradient(circle,#fffbe6 0 3px,transparent 4px) 0 0/28px 28px;-webkit-mask:linear-gradient(#000,#000) content-box xor,linear-gradient(#000,#000);mask:linear-gradient(#000,#000) content-box exclude,linear-gradient(#000,#000);padding:8px;opacity:.9;animation:twinkle 1.6s steps(2) infinite}
+@keyframes twinkle{50%{opacity:.45}}
+.board{position:relative;background:var(--stage);border-radius:14px;padding:clamp(10px,1.4vw,18px);display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(4,auto);gap:clamp(8px,1vw,14px);box-shadow:inset 0 0 0 3px #071339}
+.tile{perspective:900px;height:clamp(60px,9.5vh,104px);border:0;padding:0;background:none}
+.flip{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,1.4,.5,1)}
+.tile.shown .flip{transform:rotateX(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:10px;display:flex;align-items:center;border:2px solid #4f7fe8;box-shadow:inset 0 -6px 0 rgba(0,0,0,.25)}
+.front{background:linear-gradient(180deg,var(--tile),var(--tile2));justify-content:center}
+.front b{font-family:"Anton";font-size:clamp(24px,3.2vw,46px);width:1.9em;height:1.4em;display:grid;place-items:center;border-radius:50%;background:#0a2466;border:2px solid #6d96ff;color:#fff}
+.back{transform:rotateX(180deg);background:linear-gradient(180deg,#2e66e6,#1a46b4);padding-left:clamp(12px,1.6vw,22px)}
+.back span{flex:1;font-family:"Barlow Condensed";font-weight:800;font-size:clamp(20px,2.5vw,38px);text-transform:uppercase;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.back i{font-style:normal;font-family:"Anton";font-size:clamp(24px,3vw,44px);background:#0a2466;align-self:stretch;display:grid;place-items:center;width:clamp(56px,6vw,96px);border-left:2px solid #4f7fe8;border-radius:0 8px 8px 0}
+.tile.empty .front{background:#0a1f5c;border-color:#173a8f}
+.tile.empty .front b{display:none}
+.pot{position:absolute;left:50%;top:-6px;transform:translate(-50%,-50%);background:var(--stage);border:3px solid var(--gold);border-radius:12px;padding:2px 16px;font-family:"Anton";font-size:clamp(26px,3vw,44px);line-height:1.2;z-index:2}
+.pot small{font-family:"Barlow Condensed";font-weight:700;font-size:13px;letter-spacing:.1em;color:var(--dim);margin-right:6px;vertical-align:middle}
+/* live strip: buzz winner, typed answer, countdown */
+.live{max-width:1240px;margin:14px auto 0;min-height:76px;border-radius:14px;background:rgba(0,0,0,.28);border:2px solid var(--line);display:flex;align-items:center;gap:16px;padding:10px 16px}
+.live.hot{border-color:var(--gold);background:rgba(246,196,69,.12)}
+.live .who{font-family:"Anton";font-size:clamp(26px,3vw,44px);line-height:1;color:var(--gold)}
+.live .msg{font-family:"Barlow Condensed";font-weight:700;font-size:clamp(18px,2vw,28px);flex:1}
+.live .msg em{font-style:normal;color:var(--dim)}
+.live .typed{font-family:"Barlow Condensed";font-weight:800;font-size:clamp(24px,2.8vw,42px);text-transform:uppercase}
+.live .ok{color:#6ee7a0}.live .no{color:#ff8a98}
+.clock{flex:none;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;font-family:"Anton";font-size:34px;background:conic-gradient(var(--gold) calc(var(--f,1)*360deg),rgba(255,255,255,.1) 0);position:relative}
+.clock::before{content:"";position:absolute;inset:7px;border-radius:50%;background:#0b1f52}
+.clock span{position:relative}
+.clock.low{background:conic-gradient(var(--red) calc(var(--f,1)*360deg),rgba(255,255,255,.1) 0)}
+.order{font-size:14px;color:var(--dim)}
+.strikes{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:30}
+.strikes div{display:flex;gap:2vw}
+.strikes b{font-family:"Anton";font-size:min(34vh,26vw);line-height:1;color:var(--red);-webkit-text-stroke:6px #fff;text-shadow:0 0 30px rgba(215,38,61,.8);animation:pop .9s ease-out both}
+@keyframes pop{0%{transform:scale(.3);opacity:0}20%{transform:scale(1.1);opacity:1}75%{opacity:1}100%{opacity:0}}
+.score{max-width:1240px;margin:14px auto 0;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px}
+.team{border-radius:14px;padding:10px 16px;background:rgba(255,255,255,.06);border:2px solid var(--line);display:flex;align-items:center;gap:12px}
+.team.r{flex-direction:row-reverse;text-align:right}
+.team input{background:none;border:0;font-family:"Barlow Condensed";font-weight:800;font-size:clamp(20px,2vw,30px);width:100%;padding:4px}
+.team input:focus{background:rgba(255,255,255,.08);border-radius:6px}
+.pts{font-family:"Anton";font-size:clamp(40px,5vw,72px);line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}
+.mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.xs{display:flex;gap:6px}
+.xs span{font-family:"Anton";font-size:28px;width:44px;height:44px;display:grid;place-items:center;border-radius:8px;border:2px solid var(--line);color:transparent}
+.xs span.on{color:#fff;background:var(--red);border-color:var(--red)}
+.host{max-width:1240px;margin:12px auto 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.host .gap{flex:1}
+.host select{background:#0b1f52;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px}
+.host .lbl{font-family:"Barlow Condensed";font-weight:700;color:var(--dim);letter-spacing:.04em}
+.keys{max-width:1240px;margin:10px auto 0;font-size:13px;color:var(--dim)}
+.keys kbd{font-family:"Barlow Condensed";font-weight:700;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--ink)}
+@media(max-width:700px){.score{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;grid-row:1}.board{grid-template-columns:1fr;grid-auto-flow:row;grid-template-rows:none}.qbar{flex-direction:column;align-items:flex-start}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Christmas Family Feud<small id="sub">We surveyed the guys. Top answers are on the board.</small></div>
+  <nav class="tabs">
+    <button class="btn" id="tabJoin">Players</button>
+    <button class="btn on" id="tabPlay">Play</button>
+    <button class="btn" id="tabFM">Fast Money</button>
+    <button class="btn" id="tabEdit">Edit</button>
+    <button class="btn" id="fsBtn">Full screen</button>
+  </nav>
+</header>
+
+<main id="play">
+  <div class="qbar"><span class="rnd" id="rndLbl">Round 1</span><h1 class="q" id="qText"></h1></div>
+  <div class="frame"><div class="bulbs"></div><div class="pot"><small>POT</small><span id="pot">0</span></div><div class="board" id="board"></div></div>
+  <div class="live" id="live"><div class="msg" id="liveMsg"></div></div>
+  <section class="score">
+    <div class="team"><span class="pts" id="sA">0</span><input id="nA" aria-label="Team 1 name"></div>
+    <div class="mid"><div class="xs" id="xs"><span>X</span><span>X</span><span>X</span></div></div>
+    <div class="team r"><span class="pts" id="sB">0</span><input id="nB" aria-label="Team 2 name"></div>
+  </section>
+  <div class="host">
+    <span class="lbl">Buzzers:</span>
+    <button class="btn on" id="openAll">Open to all</button>
+    <button class="btn" id="openA">Team 1 only</button>
+    <button class="btn" id="openB">Team 2 only</button>
+    <button class="btn" id="closeBz">Close</button>
+    <span class="gap"></span>
+    <button class="btn red" id="xBtn">✕ Strike</button>
+    <button class="btn" id="unX">Undo strike</button>
+    <button class="btn green" id="awA">Award to team 1</button>
+    <button class="btn green" id="awB">Award to team 2</button>
+  </div>
+  <div class="host">
+    <button class="btn" id="prev">◀ Prev</button>
+    <select id="rsel" aria-label="Pick round"></select>
+    <button class="btn" id="next">Next ▶</button>
+    <select id="mult" aria-label="Points multiplier"><option value="1">Single points</option><option value="2">Double points</option><option value="3">Triple points</option></select>
+    <span class="gap"></span>
+    <button class="btn" id="revealAll">Reveal rest</button>
+    <button class="btn" id="resetRound">Reset round</button>
+    <button class="btn" id="resetScores">Reset scores</button>
+  </div>
+  <p class="keys">Keys: <kbd>Space</kbd> open buzzers · <kbd>1</kbd>–<kbd>8</kbd> flip an answer · <kbd>X</kbd> strike · <kbd>A</kbd>/<kbd>B</kbd> award pot · <kbd>←</kbd>/<kbd>→</kbd> change round · <kbd>R</kbd> reveal rest. Click a tile to flip it by hand when an answer is close enough.</p>
+  <div class="strikes" id="strikeFx" hidden><div></div></div>
+</main>
+
+<style>
+#join{padding:0 max(3vw,14px) 40px;max-width:1240px;margin:0 auto}
+.joinbox{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:center;background:rgba(11,31,82,.85);border:1px solid var(--line);border-radius:18px;padding:24px}
+#qr{background:#fff;padding:14px;border-radius:12px;width:min(300px,70vw);aspect-ratio:1}
+#qr img,#qr canvas{width:100%!important;height:auto!important;display:block}
+.code{font-family:"Anton";font-size:clamp(60px,9vw,120px);line-height:1;letter-spacing:.08em;color:var(--gold)}
+.joinbox h2{font-family:"Barlow Condensed";font-weight:800;font-size:clamp(26px,3vw,40px);margin:0 0 6px;line-height:1.1}
+.joinbox p{margin:6px 0;color:var(--dim);font-size:18px}
+.joinbox a{color:var(--ink);overflow-wrap:anywhere}
+.rosters{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+.roster{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:rgba(255,255,255,.04)}
+.roster h3{margin:0 0 8px;font-family:"Barlow Condensed";font-weight:800;font-size:26px}
+.roster ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.roster li{background:var(--tile);border-radius:999px;padding:6px 14px;font-weight:700;font-size:18px;display:flex;gap:8px;align-items:center}
+.roster li button{background:none;border:0;color:var(--dim);padding:0 2px;font-size:16px}
+.warn{background:rgba(215,38,61,.18);border:1px solid var(--red);border-radius:12px;padding:12px 16px;margin-bottom:16px}
+@media(max-width:700px){.joinbox{grid-template-columns:1fr;justify-items:center;text-align:center}.rosters{grid-template-columns:1fr}}
+</style>
+<section id="join" hidden>
+  <div class="warn" id="noFb" hidden>Phones aren't connected yet: the live database isn't set up. The board still works without phones.</div>
+  <div class="joinbox">
+    <div id="qr"></div>
+    <div>
+      <h2>Grab your phone. Scan to join.</h2>
+      <div class="code" id="codeBig">----</div>
+      <p>Or go to <a id="joinLink" href="#"></a></p>
+      <p><button class="btn" id="newCode">New game code</button></p>
+    </div>
+  </div>
+  <div class="rosters"><div class="roster"><h3 id="rnA">Team 1</h3><ul id="rA"></ul></div><div class="roster"><h3 id="rnB">Team 2</h3><ul id="rB"></ul></div></div>
+</section>
+
+<style>
+#fm{padding:0 max(3vw,14px) 40px;max-width:1240px;margin:0 auto}
+.fmtop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.fmtop h2{font-family:"Anton";font-size:clamp(30px,4vw,54px);margin:0;color:var(--gold);line-height:1}
+.fmtop select{background:#0b1f52;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px}
+.fmgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.fmcol{background:var(--stage);border:4px solid var(--gold);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.fmcol h3{margin:0;font-family:"Barlow Condensed";font-weight:800;font-size:24px;display:flex;justify-content:space-between}
+.fmrow{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:6px;height:58px}
+.fmrow button{border:2px solid #4f7fe8;border-radius:8px;background:linear-gradient(180deg,var(--tile),var(--tile2));font-family:"Barlow Condensed";font-weight:800;font-size:clamp(18px,2vw,28px);text-transform:uppercase;text-align:left;padding:0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmrow button.hid{color:transparent}
+.fmrow b{display:grid;place-items:center;font-family:"Anton";font-size:30px;background:#0a2466;border-radius:8px;border:2px solid #4f7fe8}
+.fmtot{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-family:"Anton";font-size:clamp(34px,4vw,60px)}
+.fmtot span{color:var(--gold)}
+.fmqs{margin-top:12px;color:var(--dim);font-size:14px}
+@media(max-width:700px){.fmgrid{grid-template-columns:1fr}}
+</style>
+<section id="fm" hidden>
+  <div class="fmtop">
+    <h2>Fast Money</h2>
+    <span class="gap" style="flex:1"></span>
+    <select id="fmWho" aria-label="Player for this run"></select>
+    <button class="btn on" id="fmGo">Start player 1</button>
+    <button class="btn" id="fmGo2">Start player 2</button>
+    <button class="btn" id="fmStop">Stop clock</button>
+    <button class="btn" id="fmReset">Clear</button>
+  </div>
+  <div class="live" id="fmLive"><div class="msg" id="fmMsg">Pick a player and start. Their phone gets 5 questions and the clock.</div></div>
+  <div class="fmgrid" style="margin-top:14px"><div class="fmcol" id="fmc0"></div><div class="fmcol" id="fmc1"></div></div>
+  <div class="fmtot"><div>Total</div><span id="fmTotal">0</span></div>
+  <p class="fmqs">Click an answer to reveal it. Points come from the matching survey answer; click the points box to type your own if it was close.</p>
+</section>
+
+<style>
+#edit{padding:0 max(3vw,14px) 40px;max-width:1240px;margin:0 auto}
+#edit h2{font-family:"Barlow Condensed";font-weight:800;font-size:32px;margin:6px 0 4px}
+#edit>p{color:var(--dim);margin:0 0 14px;max-width:75ch}
+.sets{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:16px;background:rgba(11,31,82,.85);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.sets label{display:flex;gap:8px;align-items:center;font-weight:600}
+.sets input{width:80px;background:#06122e;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px;text-align:right}
+.rcard{border:1px solid var(--line);border-radius:14px;background:rgba(11,31,82,.85);padding:14px;margin-bottom:14px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px}
+.rcard h3{grid-column:1/-1;margin:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-family:"Barlow Condensed";font-weight:800;font-size:20px}
+.rcard h3 input[type=text]{flex:1;min-width:220px;background:#06122e;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:18px;font-family:"Barlow";font-weight:600}
+.rcard h3 label{font-family:"Barlow";font-weight:600;font-size:15px;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.ans{display:grid;grid-template-columns:22px minmax(0,1fr) 64px minmax(0,1.3fr);gap:6px;align-items:center;margin-bottom:6px}
+.ans b{font-family:"Anton";color:var(--dim);text-align:center}
+.ans input,.paste textarea{background:#06122e;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:16px;width:100%}
+.ans input[type=number]{text-align:right}
+.ans input.alt{font-size:14px;color:#c9d4f2}
+.ahead{display:grid;grid-template-columns:22px minmax(0,1fr) 64px minmax(0,1.3fr);gap:6px;font-size:12px;color:var(--dim);margin-bottom:4px}
+.paste{display:flex;flex-direction:column;gap:8px}
+.paste textarea{min-height:190px;resize:vertical}
+.paste small{color:var(--dim)}
+.erow{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:860px){.rcard{grid-template-columns:1fr}.ans,.ahead{grid-template-columns:22px minmax(0,1fr) 60px}.ans input.alt{grid-column:2/-1}.ahead span:last-child{display:none}}
+</style>
+<section id="edit" hidden>
+  <h2>Edit questions</h2>
+  <p>Points are the % of people who gave that answer. "Also counts" is a comma list of other ways to say it; typos and plurals are already forgiven. To load survey results: open the form's Responses tab, click "Link to Sheets", copy one question's column, paste it on the right, and press Tally. Rounds checked "Fast Money" are saved for the final.</p>
+  <div class="sets">
+    <label>Seconds to type an answer <input type="number" min="5" max="60" id="ansSec"></label>
+    <label>Fast Money seconds <input type="number" min="10" max="120" id="fmSec"></label>
+  </div>
+  <div id="rounds"></div>
+  <div class="erow"><button class="btn on" id="addR">+ Add round</button><button class="btn" id="loadSample">Restore sample rounds</button></div>
+</section>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="host.js"></script>
+</body>
+</html>

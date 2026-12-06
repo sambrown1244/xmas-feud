@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#06122e">
+<title>Feud Buzzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.bar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.bar .brand{font-size:22px}
+.me{margin-left:auto;text-align:right;font-family:"Barlow Condensed";font-weight:700;line-height:1.15}
+.me small{display:block;color:var(--dim);font-weight:600}
+.sc{display:flex;justify-content:space-between;padding:8px 16px;font-family:"Barlow Condensed";font-weight:800;font-size:18px;color:var(--dim)}
+.sc b{font-family:"Anton";color:var(--gold);font-weight:400;margin-left:6px}
+main{flex:1;display:flex;flex-direction:column;padding:12px 16px 20px;gap:14px}
+.q{font-family:"Barlow Condensed";font-weight:800;font-size:24px;line-height:1.1;margin:0;text-wrap:balance}
+.state{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:14px}
+.state h2{font-family:"Anton";font-weight:400;font-size:40px;line-height:1;margin:0;color:var(--gold)}
+.state p{margin:0;font-size:18px;color:var(--dim)}
+.buzz{width:min(78vw,340px);aspect-ratio:1;border-radius:50%;border:0;background:radial-gradient(circle at 35% 30%,#ff6b7e,var(--red) 45%,#8e0f22);box-shadow:0 14px 0 #5e0715,0 24px 50px rgba(215,38,61,.55),inset 0 -10px 20px rgba(0,0,0,.25);font-family:"Anton";font-size:64px;letter-spacing:.04em;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.3);transition:transform .06s}
+.buzz:active,.buzz.hit{transform:translateY(10px);box-shadow:0 4px 0 #5e0715,0 10px 30px rgba(215,38,61,.5),inset 0 -10px 20px rgba(0,0,0,.25)}
+.buzz:disabled{filter:grayscale(.85) brightness(.6)}
+.field{width:100%;display:flex;flex-direction:column;gap:10px}
+.field input{width:100%;font-size:22px;padding:16px;border-radius:14px;border:2px solid var(--gold);background:#06122e;-webkit-user-select:text;user-select:text}
+.big{min-height:60px;font-size:22px;width:100%;border-radius:14px}
+.clock{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-family:"Anton";font-size:38px;background:conic-gradient(var(--gold) calc(var(--f,1)*360deg),rgba(255,255,255,.1) 0);position:relative}
+.clock::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--bg)}
+.clock span{position:relative}
+.clock.low{background:conic-gradient(var(--red) calc(var(--f,1)*360deg),rgba(255,255,255,.1) 0)}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.teams button{min-height:72px;font-family:"Barlow Condensed";font-weight:800;font-size:22px;border-radius:14px;border:2px solid var(--line);background:rgba(255,255,255,.06)}
+.teams button.on{background:var(--gold);color:#2a1a00;border-color:var(--gold)}
+.ok{color:#6ee7a0}.no{color:#ff8a98}
+.fmq{font-family:"Barlow Condensed";font-weight:800;font-size:26px;line-height:1.1;margin:0;text-wrap:balance}
+.fmn{color:var(--dim);font-weight:700}
+.err{color:#ff8a98;font-size:15px}
+</style>
+</head>
+<body>
+<header class="bar"><div class="brand">Feud Buzzer</div><div class="me" id="me"></div></header>
+<div class="sc" id="sc" hidden></div>
+<main id="main">
+  <div class="state"><p>Loading…</p></div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), esc = FEUD.esc;
+const params = new URLSearchParams(location.search);
+let code = (params.get('g') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+const db = FEUD.connect();
+const main = $('main');
+let pid = null, me = null, live = {}, team = null, buzzedQid = null, sentQid = null, fmIdx = 0, fmRun = null, draft = '';
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+const G = () => db.ref('games/' + code);
+
+function askCode(err) {
+  main.innerHTML = `<div class="state"><h2>Join the game</h2><p>Type the 4-letter code on the TV.</p>
+  <div class="field"><input id="codeIn" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="CODE" style="text-align:center;letter-spacing:.3em;text-transform:uppercase" value="${esc(code)}">
+  <button class="btn on big" id="codeGo">Next</button>${err ? `<p class="err">${esc(err)}</p>` : ''}</div></div>`;
+  $('codeGo').onclick = () => { code = $('codeIn').value.toUpperCase().replace(/[^A-Z]/g, ''); if (code.length === 4) start(); else askCode('Codes are 4 letters.'); };
+}
+function askName() {
+  const saved = store.get('feud-name') || '';
+  main.innerHTML = `<div class="state" style="justify-content:flex-start;padding-top:10px"><h2>Who are you?</h2>
+  <div class="field"><input id="nameIn" maxlength="20" autocomplete="given-name" placeholder="Your name" value="${esc(saved)}"></div>
+  <p>Pick your team</p><div class="teams"><button data-t="A">${esc(live.nA || 'Team 1')}</button><button data-t="B">${esc(live.nB || 'Team 2')}</button></div>
+  <button class="btn on big" id="joinGo" disabled>Join game</button><p class="err" id="jerr"></p></div>`;
+  const upd = () => { $('joinGo').disabled = !($('nameIn').value.trim() && team); };
+  main.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { team = b.dataset.t; main.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); upd(); });
+  $('nameIn').oninput = upd;
+  $('joinGo').onclick = () => {
+    const name = $('nameIn').value.trim().slice(0, 20); store.set('feud-name', name);
+    pid = store.get('feud-pid-' + code) || ('p' + Math.random().toString(36).slice(2, 10)); store.set('feud-pid-' + code, pid);
+    G().child('players/' + pid).set({ name, team, t: FEUD.TS() }).then(() => { me = { name, team }; listenMe(); render(); })
+      .catch(() => { $('jerr').textContent = 'Couldn\'t join. Check your signal and try again.'; });
+  };
+}
+function listenMe() {
+  G().child('players/' + pid).on('value', s => { const v = s.val(); if (!v) { me = null; askName(); } else { me = v; team = v.team; render(); } });
+}
+function start() {
+  if (!db) { main.innerHTML = '<div class="state"><h2>Not set up yet</h2><p>The game\'s live connection isn\'t configured. Tell the host.</p></div>'; return; }
+  history.replaceState(null, '', '?g=' + code);
+  G().child('live').on('value', s => {
+    const was = live; live = s.val() || {};
+    if (!s.exists()) { askCode('No game with that code is running. Check the TV.'); return; }
+    if (live.qid !== was.qid) draft = '';
+    if (!me && !pid) { const old = store.get('feud-pid-' + code); if (old) { pid = old; listenMe(); return; } askName(); return; }
+    render();
+  }, () => askCode('Couldn\'t reach the game. Check your signal.'));
+}
+
+function header() {
+  $('me').innerHTML = me ? `${esc(me.name)}<small>${esc(me.team === 'A' ? live.nA : live.nB)} · ${esc(code)}</small>` : esc(code);
+  $('sc').hidden = !me;
+  $('sc').innerHTML = `<span>${esc(live.nA || 'Team 1')}<b>${+live.sA || 0}</b></span><span>${esc(live.nB || 'Team 2')}<b>${+live.sB || 0}</b></span>`;
+}
+const secsLeft = () => Math.max(0, Math.ceil(((live.deadline || 0) - FEUD.now()) / 1000));
+const clock = (dl, total) => { const left = Math.max(0, dl - FEUD.now()), s = Math.ceil(left / 1000), f = total ? left / (total * 1000) : 1; return `<div class="clock${s <= 5 ? ' low' : ''}" style="--f:${Math.max(0, f).toFixed(3)}"><span>${s}</span></div>`; };
+
+let mode = '';
+function render() {
+  header();
+  if (!me) return;
+  const L = live, q = `<p class="q">${esc(L.q || '')}</p>`;
+  const fm = L.fm;
+  if (fm && fm.phase === 'run') {
+    if (fm.pid === pid) return renderFM(fm);
+    return set('fm-watch', `${q}<div class="state"><h2>Fast Money</h2><p>${esc(fm.name)} is on the clock. No hints!</p></div>`);
+  }
+  if (L.phase === 'open') {
+    const allowed = !L.team || L.team === me.team, mine = buzzedQid === L.qid;
+    if (!allowed) return set('open-no', `${q}<div class="state"><h2>Other team's turn</h2><p>Buzzers are open for ${esc(L.team === 'A' ? L.nA : L.nB)}.</p></div>`);
+    if (mode === 'open:' + L.qid + ':' + mine) return;
+    mode = 'open:' + L.qid + ':' + mine;
+    main.innerHTML = `${q}<div class="state"><button class="buzz${mine ? ' hit' : ''}" id="bz"${mine ? ' disabled' : ''}>${mine ? 'IN!' : 'BUZZ'}</button><p>${mine ? 'Buzzed. Waiting to see who was first…' : 'First to hit it gets to answer.'}</p></div>`;
+    const b = $('bz');
+    if (!mine) b.addEventListener('pointerdown', e => { e.preventDefault(); if (buzzedQid === L.qid) return; buzzedQid = L.qid; vib(60); b.classList.add('hit'); G().child('buzz/' + L.qid + '/' + pid).set(FEUD.TS()); render(); }, { once: true });
+    return;
+  }
+  if (L.phase === 'answer') {
+    if (L.who === pid) return renderAnswer(L);
+    return set('ans-watch:' + secsLeft(), `${q}<div class="state"><h2>${esc(L.whoName)}</h2><p>got there first and is answering…</p>${clock(L.deadline, L.ansSec)}</div>`);
+  }
+  if (L.phase === 'result' && L.last) {
+    const mineR = L.who === pid;
+    return set('res:' + L.qid, `${q}<div class="state"><h2 class="${L.last.ok ? 'ok' : 'no'}">${L.last.ok ? 'On the board!' : 'X'}</h2><p>${mineR ? 'You' : esc(L.whoName)} said “${esc(L.last.text || '…')}”</p><p>${esc(L.last.note || '')}</p></div>`);
+  }
+  set('idle', `${q}<div class="state"><h2>Get ready</h2><p>Your buzzer lights up when the host opens it.</p></div>`);
+}
+function set(m, html) { if (mode === m) return; mode = m; main.innerHTML = html; }
+
+function renderAnswer(L) {
+  if (mode === 'answer:' + L.qid) { const c = main.querySelector('.clock'); if (c) c.outerHTML = clock(L.deadline, L.ansSec); return; }
+  mode = 'answer:' + L.qid; vib([80, 40, 80]);
+  const sent = sentQid === L.qid;
+  main.innerHTML = `<p class="q">${esc(L.q || '')}</p><div class="state" style="justify-content:flex-start"><h2>You're up!</h2>${clock(L.deadline, L.ansSec)}
+  <form class="field" id="af"><input id="ai" autocomplete="off" autocorrect="off" enterkeyhint="send" placeholder="Type your answer" value="${esc(draft)}"${sent ? ' disabled' : ''}><button class="btn on big"${sent ? ' disabled' : ''}>${sent ? 'Sent!' : 'Lock it in'}</button></form></div>`;
+  const ai = $('ai'); if (!sent) setTimeout(() => ai.focus(), 50);
+  ai.oninput = () => { draft = ai.value; };
+  $('af').onsubmit = e => { e.preventDefault(); const t = ai.value.trim(); if (!t || sentQid === L.qid) return; sentQid = L.qid; G().child('ans/' + L.qid + '/' + pid).set({ text: t.slice(0, 60), t: FEUD.TS() }); mode = ''; render(); };
+}
+function renderFM(fm) {
+  if (fmRun !== fm.run) { fmRun = fm.run; fmIdx = 0; }
+  const qs = fm.qs || [];
+  if (fmIdx >= qs.length) return set('fm-done', `<div class="state"><h2>Done!</h2><p>Look at the TV.</p></div>`);
+  if (mode === 'fm:' + fm.run + ':' + fmIdx) { const c = main.querySelector('.clock'); if (c) c.outerHTML = clock(fm.deadline, fmTotal(fm)); return; }
+  mode = 'fm:' + fm.run + ':' + fmIdx;
+  main.innerHTML = `<div class="state" style="justify-content:flex-start"><h2>Fast Money</h2>${clock(fm.deadline, fmTotal(fm))}<p class="fmn">Question ${fmIdx + 1} of ${qs.length}</p><p class="fmq">${esc(qs[fmIdx])}</p>
+  <form class="field" id="ff"><input id="fi" autocomplete="off" autocorrect="off" enterkeyhint="next" placeholder="Answer (or skip)"><div style="display:grid;grid-template-columns:1fr 2fr;gap:10px"><button type="button" class="btn big" id="fskip">Pass</button><button class="btn on big">Next</button></div></form></div>`;
+  const fi = $('fi'); setTimeout(() => fi.focus(), 50);
+  const send = t => { G().child('fma/' + fm.run + '/' + fmIdx).set(t.slice(0, 60)); fmIdx++; mode = ''; render(); };
+  $('ff').onsubmit = e => { e.preventDefault(); send(fi.value.trim()); };
+  $('fskip').onclick = () => send('');
+}
+let fmLen = {};
+function fmTotal(fm) { if (fm.secs) return fm.secs; if (!fmLen[fm.run]) fmLen[fm.run] = Math.max(1, Math.round((fm.deadline - FEUD.now()) / 1000)); return fmLen[fm.run]; }
+
+setInterval(() => {
+  if (!me) return;
+  if (live.phase === 'answer' || (live.fm && live.fm.phase === 'run')) {
+    if (live.phase === 'answer' && live.who !== pid) { mode = ''; }
+    render();
+    if (live.phase === 'answer' && live.who === pid && sentQid !== live.qid && live.deadline - FEUD.now() <= 0) {
+      const t = ($('ai') && $('ai').value.trim()) || draft.trim();
+      sentQid = live.qid; G().child('ans/' + live.qid + '/' + pid).set({ text: t.slice(0, 60), t: FEUD.TS() }); mode = ''; render();
+    }
+  }
+}, 250);
+
+if (code.length === 4) start(); else askCode();
+}
+</script>
+</body>
+</html>
