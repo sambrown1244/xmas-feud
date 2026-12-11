@@ -72,8 +72,9 @@ input.t:focus{border-color:var(--gold)}
    and reveals each answer, then its points, on the TV when the host is ready. */
 const $ = id => document.getElementById(id), esc = FEUD.esc;
 const params = new URLSearchParams(location.search);
-let code = (params.get('g') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-const db = FEUD.connect();
+const DEMO = params.has('demo');
+let code = DEMO ? 'DEMO' : (params.get('g') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+const db = DEMO ? localDb() : FEUD.connect();
 const main = $('main');
 const G = () => db.ref('games/' + code);
 const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
@@ -305,6 +306,57 @@ main.addEventListener('change', e => {
 });
 main.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.ri != null) e.target.blur(); });
 
+/* ---------- demo mode (remote.html?demo): no TV, no Firebase ----------
+   A tiny in-memory stand-in for the database plus a mini referee that does what the TV would,
+   so the host can try the mic and the flow on the phone alone. */
+function localDb() {
+  let data = {}; const L = [];
+  const parts = p => String(p).split('/').filter(Boolean);
+  const clone = v => v == null ? null : JSON.parse(JSON.stringify(v));
+  const get = p => { let o = data; for (const k of parts(p)) { if (o == null || typeof o !== 'object') return null; o = o[k]; } return o === undefined ? null : o; };
+  const notify = () => L.forEach(l => { if (l.dead) return; const v = get(l.p);
+    if (l.ev === 'value') { const j = JSON.stringify(v); if (j !== l.last) { l.last = j; l.cb(snap(l.p, v)); } }
+    else Object.keys(v && typeof v === 'object' ? v : {}).forEach(k => { if (!l.seen.has(k)) { l.seen.add(k); l.cb(snap(l.p + '/' + k, v[k])); } }); });
+  const setP = (p, v) => { v = clone(v); const ks = parts(p); let o = data; for (let i = 0; i < ks.length - 1; i++) { if (o[ks[i]] == null || typeof o[ks[i]] !== 'object') o[ks[i]] = {}; o = o[ks[i]]; } if (v == null) delete o[ks[ks.length - 1]]; else o[ks[ks.length - 1]] = v; setTimeout(notify, 0); };
+  let n = 0;
+  const ref = p => ({ child: c => ref(p + '/' + c), set: v => { setP(p, v); return Promise.resolve(); }, remove: () => { setP(p, null); return Promise.resolve(); },
+    push: v => { setP(p + '/k' + (n++), v); return Promise.resolve(); },
+    on: (ev, cb) => { L.push({ p, ev, cb, seen: new Set() }); setTimeout(notify, 0); }, off: () => L.forEach(l => { if (l.p === p) l.dead = true; }) });
+  function snap(p, v) { return { key: parts(p).pop(), val: () => clone(v), exists: () => v != null, ref: ref(p) }; }
+  return { ref };
+}
+function demoReferee() {
+  const g = G(), qs = FEUD.SAMPLE.filter(r => r.fm).slice(0, 5), top8 = r => r.a.slice().sort((a, b) => b.p - a.p).slice(0, 8);
+  let fmS = [null, null], F = null;
+  const f5 = (a, d) => [0, 1, 2, 3, 4].map(i => a && a[i] != null ? a[i] : d);
+  const pub = r => r ? { name: r.name, has: [0, 1, 2, 3, 4].map(i => r.answers[i] != null), a: f5(r.answers, ''), pts: f5(r.pts, 0), m: f5(r.m, ''), dup: f5(r.dup, false), revA: f5(r.revA, false), rev: f5(r.rev, false) } : false;
+  const push = () => g.child('live').set({ phase: F && F.phase !== 'done' ? 'fm' : 'idle', q: 'Demo', fm: F, fmRes: fmS.map(pub), nA: 'Team 1', nB: 'Team 2' });
+  g.child('cmd').on('child_added', s => {
+    const c = s.val() || {}; s.ref.remove();
+    if (c.type === 'fmStart') { const k = c.k === 1 ? 1 : 0; fmS[k] = { name: c.name || 'Player ' + (k + 1), answers: [], pts: [], m: [], dup: [], revA: [], rev: [] }; F = { k, name: fmS[k].name, run: 'r' + Date.now().toString(36), qs: qs.map(r => r.q), secs: k ? 25 : 20, host: true, deadline: 0, phase: 'ready' }; }
+    else if (c.type === 'fmGo' && F && F.phase === 'ready') { F.phase = 'run'; F.deadline = Date.now() + F.secs * 1000; }
+    else if (c.type === 'fmStop' && F) F.phase = 'done';
+    else if (c.type === 'dup') vib([200, 100, 200]);
+    else if ((c.type === 'show' || c.type === 'score') && fmS[c.k]) { fmS[c.k].revA[c.i] = true; if (c.type === 'score') fmS[c.k].rev[c.i] = true; }
+    else if (c.type === 'clear') { fmS = [null, null]; F = null; }
+    push();
+  });
+  g.child('fma').on('value', s => {
+    if (!F) return;
+    const v = (s.val() || {})[F.run] || {}, r = fmS[F.k];
+    qs.forEach((q, i) => {
+      const t = v[i]; if (t == null) return; r.answers[i] = String(t);
+      const m = String(t).trim() ? FEUD.match(String(t), top8(q)) : { i: -1 }, o = fmS[1 - F.k] && fmS[1 - F.k].answers[i];
+      r.dup[i] = F.k === 1 && !!o && !!String(t).trim() && FEUD.match(String(t), [{ t: o }]).i === 0;
+      r.m[i] = m.i >= 0 ? top8(q)[m.i].t : ''; r.pts[i] = r.dup[i] ? 0 : m.i >= 0 ? +top8(q)[m.i].p || 0 : 0;
+    });
+    if (F.phase === 'run' && qs.every((_, i) => v[i] != null)) F.phase = 'done';
+    push();
+  });
+  setInterval(() => { if (F && F.phase === 'run' && Date.now() > F.deadline + 800) { F.phase = 'done'; push(); } }, 200);
+  push();
+}
+
 /* ---------- connect ---------- */
 function askCode(err) {
   mode = 'code';
@@ -314,8 +366,9 @@ function askCode(err) {
   $('codeGo').onclick = () => { code = $('codeIn').value.toUpperCase().replace(/[^A-Z]/g, ''); if (code.length === 4) start(); else askCode('Codes are 4 letters.'); };
 }
 function start() {
+  if (DEMO && !start.ran) { start.ran = true; demoReferee(); $('codeLbl').textContent = 'DEMO'; document.querySelector('.bar').insertAdjacentHTML('afterend', '<p class="dim" style="padding:8px 16px 0;font-size:14px">Demo mode: sample questions, no TV, nothing saved. Reveals just mark ✓ here.</p>'); }
   if (!db) { main.innerHTML = '<h2>Not set up yet</h2><p class="dim">The game\'s live connection isn\'t configured yet.</p>'; return; }
-  history.replaceState(null, '', '?g=' + code);
+  if (!DEMO) history.replaceState(null, '', '?g=' + code);
   G().child('players').on('value', s => { players = s.val() || {}; if (mode.startsWith('home:')) { mode = ''; render(); } });
   G().child('live').on('value', s => {
     if (!s.exists()) { askCode('No game with that code is running. Check the TV.'); return; }
