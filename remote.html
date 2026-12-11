@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#06122e">
+<title>Fast Money Host</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.bar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.bar .brand{font-size:22px}
+.code{margin-left:auto;font-family:"Barlow Condensed";font-weight:700;color:var(--dim)}
+main{flex:1;display:flex;flex-direction:column;padding:12px 16px 20px;gap:14px}
+h2{font-family:"Anton";font-weight:400;font-size:34px;line-height:1;margin:0;color:var(--gold)}
+.dim{color:var(--dim);margin:0}
+.card{background:rgba(11,31,82,.85);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card h3{margin:0;font-family:"Barlow Condensed";font-weight:800;font-size:22px;display:flex;justify-content:space-between}
+.card h3 span:last-child{font-family:"Anton";font-weight:400;color:var(--gold)}
+input.t{width:100%;font-size:20px;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:#06122e;-webkit-user-select:text;user-select:text}
+input.t:focus{border-color:var(--gold)}
+.big{min-height:60px;font-size:22px;width:100%;border-radius:14px}
+.huge{min-height:96px;font-size:30px;font-family:"Anton";font-weight:400;letter-spacing:.03em}
+.row2{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.top{display:flex;align-items:center;gap:12px}
+.top .who{flex:1;font-family:"Barlow Condensed";font-weight:800;font-size:22px;line-height:1.1}
+.top .who small{display:block;color:var(--dim);font-weight:700;font-size:15px}
+.clock{width:84px;height:84px;flex:none;border-radius:50%;display:grid;place-items:center;font-family:"Anton";font-size:38px;background:conic-gradient(var(--gold) calc(var(--f,1)*360deg),rgba(255,255,255,.1) 0);position:relative}
+.clock::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--bg)}
+.clock span{position:relative}
+.clock.low{background:conic-gradient(var(--red) calc(var(--f,1)*360deg),rgba(255,255,255,.1) 0)}
+.qn{color:var(--dim);font-weight:700;margin:0}
+.qq{font-family:"Barlow Condensed";font-weight:800;font-size:30px;line-height:1.08;margin:0;text-wrap:balance}
+.heard{min-height:92px;border:2px dashed var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.heard b{font-family:"Barlow Condensed";font-weight:800;font-size:28px;line-height:1.1;text-transform:uppercase;color:#fff}
+.heard small{color:var(--dim);font-size:14px;line-height:1.3}
+.mic{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--dim);font-size:15px}
+.dot{width:12px;height:12px;border-radius:50%;background:#556}
+.dot.on{background:var(--red);box-shadow:0 0 0 0 rgba(215,38,61,.7);animation:pulse 1.2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(215,38,61,0)}100%{box-shadow:0 0 0 0 rgba(215,38,61,0)}}
+.flash{font-family:"Anton";font-size:30px;text-align:center;padding:8px;border-radius:12px}
+.flash.dup{background:var(--red)}.flash.pass{background:#24427f}
+.done{display:flex;gap:6px;flex-wrap:wrap}
+.done span{background:rgba(255,255,255,.08);border-radius:8px;padding:2px 8px;font-size:14px}
+.rv{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;background:rgba(11,31,82,.85)}
+.rv .rq{font-size:14px;color:var(--dim);line-height:1.25}
+.rv .mt{font-weight:700;font-size:15px}
+.rv .mt .pts{font-family:"Anton";font-weight:400;font-size:20px;color:var(--gold);margin-left:6px}
+.rv .mt.no{color:#ff8a98}
+.rv .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rv .btns .btn{min-height:52px;font-size:18px}
+.tot{display:flex;justify-content:space-between;align-items:center;font-family:"Anton";font-size:34px}
+.tot span{color:var(--gold)}
+.err{color:#ff8a98;margin:0}
+.ok{color:#6ee7a0}
+</style>
+</head>
+<body>
+<header class="bar"><div class="brand">Fast Money Host</div><div class="code" id="codeLbl"></div></header>
+<main id="main"><p class="dim">Loading…</p></main>
+<datalist id="names"></datalist>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+{
+/* Host remote for Fast Money. The TV stays the referee and scorekeeper; this phone:
+   starts each player, shows the host the question to read, listens to the answers,
+   and reveals each answer, then its points, on the TV when the host is ready. */
+const $ = id => document.getElementById(id), esc = FEUD.esc;
+const params = new URLSearchParams(location.search);
+let code = (params.get('g') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+const db = FEUD.connect();
+const main = $('main');
+const G = () => db.ref('games/' + code);
+const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+const cmd = (type, extra) => G().child('cmd').push(Object.assign({ type, at: FEUD.now() }, extra || {}));
+let live = {}, players = {}, mode = '', reviewK = null;
+
+/* ---------- speech ----------
+   One recognizer runs for the whole clock. "Next" cuts the transcript: everything heard since the
+   last tap is that question's answer, minus the host reading the question. */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, recOn = false, wantRec = false, sess = '', mark = 0, carry = '', micErr = '';
+const joinT = (a, b) => [a, b].map(x => (x || '').trim()).filter(Boolean).join(' ');
+function makeRec() {
+  const r = new SR();
+  r.continuous = true; r.interimResults = true; r.lang = 'en-US'; r.maxAlternatives = 1;
+  r.onresult = e => { sess = Array.from(e.results).map(x => x[0].transcript).join(' '); micErr = ''; paintHeard(); };
+  r.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { wantRec = false; micErr = 'Mic is blocked. Allow the microphone for this site in Settings, or type answers in the review.'; }
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') micErr = 'Mic hiccup (' + e.error + '). Tap “Mic” to restart.';
+    paintHeard();
+  };
+  r.onend = () => {
+    recOn = false;
+    if (wantRec) carry = joinT(carry, sess.slice(mark));            // keep what was heard so far in this answer
+    sess = ''; mark = 0;
+    if (wantRec) setTimeout(() => { if (wantRec && !recOn) try { r.start(); recOn = true; } catch (e) { micErr = 'Tap “Mic” to restart listening.'; } paintHeard(); }, 60);
+    paintHeard();
+  };
+  return r;
+}
+function micStart(fresh) {
+  if (!SR) return;
+  if (fresh) { try { rec && recOn && rec.abort(); } catch (e) {} recOn = false; sess = ''; mark = 0; carry = ''; }
+  wantRec = true;
+  rec = rec || makeRec();
+  if (!recOn) try { rec.start(); recOn = true; } catch (e) {}
+  paintHeard();
+}
+function micStop() { wantRec = false; try { rec && rec.abort(); } catch (e) {} recOn = false; sess = ''; mark = 0; carry = ''; }
+const segment = () => joinT(carry, sess.slice(mark));
+function take() { const t = segment(); carry = ''; mark = sess.length; return t; }
+
+/* strip the host reading the question (and "um", "next", etc.) off the front of an answer */
+const FILL = new Set('um umm uh uhh ah er hmm okay ok alright right so next question number one two three four five name give me pass and'.split(' '));
+const nw = w => String(w).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]/g, '');
+function clean(raw, q) {
+  const toks = String(raw || '').split(/\s+/).filter(w => nw(w));
+  const ql = String(q || '').split(/\s+/).map(nw).filter(Boolean);
+  const same = (a, b) => a === b || a + 's' === b || a === b + 's';
+  // walk the transcript alongside the question, in order, allowing a few misheard/skipped words
+  let qp = 0, cut = 0, gap = 0;
+  for (let p = 0; p < toks.length && qp < ql.length; p++) {
+    const x = nw(toks[p]);
+    let hit = -1;
+    for (let j = qp; j < Math.min(ql.length, qp + 4); j++) if (same(x, ql[j])) { hit = j; break; }
+    if (hit >= 0) { qp = hit + 1; cut = p + 1; gap = 0; }
+    else if (FILL.has(x) && cut === 0) continue;      // "number two, okay…" before the question
+    else if (++gap > 2) break;                        // we're past the question now
+  }
+  let out = toks.slice(cut);
+  while (out.length && FILL.has(nw(out[0])) && out.length > 1) out.shift();
+  if (out.length === 1 && ['um', 'uh', 'next', 'pass', 'okay', 'ok', 'hmm'].includes(nw(out[0]))) out = [];
+  const TAIL = new Set(['next', 'um', 'uh', 'okay', 'ok', 'pass', 'hmm']);
+  while (out.length && TAIL.has(nw(out[out.length - 1]))) out.pop();
+  return out.join(' ').replace(/[.,!?]+$/, '').trim().slice(0, 60);
+}
+
+/* ---------- local state for the run on the clock ---------- */
+let R = null;   // { run, k, queue: [question indexes left], flash, flashT }
+function fm() { return live.fm || null; }
+function res(k) { const r = live.fmRes && live.fmRes[k]; return r || null; }
+function dupOf(i, text) {
+  const f = fm(); if (!f || f.k !== 1) return false;
+  const p1 = res(0); if (!p1 || !p1.a || !p1.a[i]) return false;
+  return FEUD.match(text, [{ t: p1.a[i] }]).i === 0;
+}
+
+/* ---------- screens ---------- */
+function render() {
+  $('codeLbl').textContent = code;
+  const f = fm();
+  if (f && f.host && f.phase === 'ready') return renderReady(f);
+  if (f && f.host && f.phase === 'run') return renderRun(f);
+  if (R && f && f.run === R.run && f.phase === 'done') finishRun();
+  if (f && f.phase === 'run') return set('typing', `<h2>Fast Money</h2><p class="dim">${esc(f.name)} is answering on their own phone (typing mode). Their answers show up here when time's up.</p>`);
+  renderHome();
+}
+function set(m, html) { if (mode === m) return false; mode = m; main.innerHTML = html; return true; }
+
+function renderHome() {
+  const f = fm(), qs = (f && f.qs) || [];
+  const p = [0, 1].map(k => res(k));
+  const k = reviewK != null ? reviewK : (f ? f.k : null);
+  const key = 'home:' + JSON.stringify([live.fmRes, k, f && f.run, Object.keys(players).length]);
+  if (mode === key) return;
+  // keep whatever is being typed in a review box
+  const ae = document.activeElement;
+  if (ae && ae.dataset && ae.dataset.ri != null && mode.startsWith('home:')) return;
+  mode = key;
+  const names = Object.values(players).map(x => x.name).filter(Boolean);
+  $('names').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+  const total = p.reduce((s, r) => s + (r ? r.pts.reduce((a, x, i) => a + (r.rev[i] ? +x || 0 : 0), 0) : 0), 0);
+  const setup = j => {
+    const r = p[j];
+    const pts = r ? r.pts.reduce((a, x, i) => a + (r.rev[i] ? +x || 0 : 0), 0) : '';
+    return `<div class="card"><h3><span>Player ${j + 1}${r ? ': ' + esc(r.name) : ''}</span><span>${pts}</span></h3>
+      ${r ? `<button class="btn" data-review="${j}">Review ${esc(r.name)}'s answers</button>` : ''}
+      <input class="t" id="nm${j}" list="names" maxlength="24" autocomplete="off" placeholder="Who's playing?" value="${esc(r ? r.name : '')}">
+      <button class="btn ${!r && (j === 0 || p[0]) ? 'on' : ''} big" data-start="${j}">${r ? 'Redo' : 'Set up'} player ${j + 1}${j ? ' (25s)' : ' (20s)'}</button></div>`;
+  };
+  let review = '';
+  if (k != null && p[k]) {
+    const r = p[k];
+    review = `<h2>${esc(r.name)}'s answers</h2><p class="dim">Read each answer out, then show it on the TV. Show the points when you're ready. Tap an answer to fix what the mic heard.</p>` +
+      [0, 1, 2, 3, 4].filter(i => i < Math.max(qs.length, 5) && (qs[i] || r.has[i])).map(i => {
+        const said = r.a[i] || '', has = r.has[i] && said.trim();
+        const mt = !has ? '<div class="mt no">No answer · 0</div>'
+          : r.dup[i] ? '<div class="mt no">Duplicate of player 1 · 0</div>'
+          : r.m[i] ? `<div class="mt">Board: ${esc(r.m[i])}<span class="pts">${+r.pts[i] || 0}</span></div>`
+          : `<div class="mt no">Not on the board<span class="pts">${+r.pts[i] || 0}</span></div>`;
+        return `<div class="rv"><div class="rq">${i + 1}. ${esc(qs[i] || '')}</div>
+          <input class="t" data-ri="${i}" data-rk="${k}" value="${esc(said)}" placeholder="(no answer)" autocomplete="off" autocorrect="off" enterkeyhint="done">
+          ${mt}<div class="btns"><button class="btn${r.revA[i] || r.rev[i] ? '' : ' on'}" data-show="${i}" data-k="${k}"${r.revA[i] || r.rev[i] ? ' disabled' : ''}>${r.revA[i] || r.rev[i] ? 'Answer up ✓' : 'Show answer'}</button>
+          <button class="btn${r.rev[i] ? '' : ' green'}" data-score="${i}" data-k="${k}"${r.rev[i] ? ' disabled' : ''}>${r.rev[i] ? 'Points up ✓' : 'Show points'}</button></div></div>`;
+      }).join('') + `<div class="tot"><div>Total</div><span>${total}</span></div>`;
+  }
+  main.innerHTML = `${review}${review ? '<hr style="border:0;border-top:1px solid var(--line);width:100%">' : `<h2>Fast Money</h2><p class="dim">Set up a player, read them question 1, then start the clock. Keep this phone close to whoever's answering.</p>`}
+    ${!SR ? '<p class="err">This browser can\'t do speech-to-text, so after the clock you\'ll type the answers in the review. On iPhone, use Safari.</p>' : ''}
+    ${setup(0)}${setup(1)}
+    <button class="btn" id="clearAll">Clear Fast Money</button>`;
+}
+
+function renderReady(f) {
+  if (!R || R.run !== f.run) R = { run: f.run, k: f.k, queue: f.qs.map((_, i) => i), flash: '' };
+  if (!set('ready:' + f.run, `<div class="top"><div class="who">${esc(f.name)}<small>Player ${f.k + 1} · ${f.secs} seconds</small></div><div class="clock"><span>${f.secs}</span></div></div>
+    <p class="qn">Question 1 of ${f.qs.length}</p><p class="qq">${esc(f.qs[0] || '')}</p>
+    <p class="dim">Start the clock and read question 1. ${SR ? 'The mic listens the whole time. Tap <b>Next</b> right after each answer; tap <b>Pass</b> to come back to one.' : 'This browser can\'t listen, so just tap Next after each answer and type them in at the end.'}</p>
+    <button class="btn on big huge" id="go">START CLOCK</button><button class="btn" id="cancel">Cancel</button>`)) return;
+}
+
+function renderRun(f) {
+  if (!R || R.run !== f.run) R = { run: f.run, k: f.k, queue: f.qs.map((_, i) => i), flash: '' };
+  if (!R.queue.length) return set('waiting:' + f.run, `<h2>All 5 in!</h2><p class="dim">Wrapping up…</p>`);
+  const i = R.queue[0];
+  const k = 'run:' + f.run + ':' + i + ':' + R.queue.length + ':' + R.flash;
+  if (set(k, `<div class="top"><div class="who">${esc(f.name)}<small>Player ${f.k + 1}</small></div><div id="clk"></div></div>
+    ${R.flash ? `<div class="flash ${R.flash === 'DUPLICATE' ? 'dup' : 'pass'}">${R.flash}</div>` : ''}
+    <p class="qn">Question ${i + 1} of ${f.qs.length}${R.queue.length < f.qs.length ? ` · ${f.qs.length - R.queue.length} done` : ''}</p>
+    <p class="qq">${esc(f.qs[i] || '')}</p>
+    <div class="heard" id="heard"></div>
+    <div class="row2"><button class="btn big" id="pass">Pass</button><button class="btn on big huge" id="next">NEXT ✓</button></div>
+    <div class="top"><div class="mic" id="micSt"></div><button class="btn" id="micBtn">Mic</button><button class="btn" id="stop">End clock</button></div>`)) { paintHeard(); }
+  paintClock(f);
+}
+function paintClock(f) {
+  const el = $('clk'); if (!el) return;
+  const left = Math.max(0, f.deadline - FEUD.now()), s = Math.ceil(left / 1000), fr = left / (f.secs * 1000);
+  el.outerHTML = `<div id="clk" class="clock${s <= 5 ? ' low' : ''}" style="--f:${Math.max(0, Math.min(1, fr)).toFixed(3)}"><span>${s}</span></div>`;
+}
+function paintHeard() {
+  const h = $('heard'); if (!h) return;
+  const f = fm(), i = R && R.queue[0], raw = segment(), c = f ? clean(raw, f.qs[i]) : raw;
+  h.innerHTML = `<small>Hearing:</small><b>${esc(c || '…')}</b>${raw && raw !== c ? `<small>raw: ${esc(raw)}</small>` : ''}`;
+  const st = $('micSt');
+  if (st) st.innerHTML = !SR ? 'No mic in this browser' : micErr ? `<span class="err">${esc(micErr)}</span>` : `<span class="dot${recOn ? ' on' : ''}"></span>${recOn ? 'Listening' : 'Mic paused'}`;
+}
+
+function submitNext(isPass) {
+  const f = fm(); if (!f || !R || !R.queue.length) return;
+  if (SR && wantRec && !recOn) micStart();          // a tap is a good moment to wake the mic back up
+  const i = R.queue[0], raw = take(), t = isPass ? '' : clean(raw, f.qs[i]);
+  clearTimeout(R.flashT);
+  if (!t) {                                          // pass: send it to the back of the line
+    if (R.queue.length > 1) R.queue.push(R.queue.shift());
+    R.flash = 'PASS'; vib(40);
+  } else if (dupOf(i, t)) {
+    R.flash = 'DUPLICATE'; vib([120, 60, 120]); cmd('dup');
+  } else {
+    G().child('fma/' + f.run + '/' + i).set(t);
+    R.queue.shift(); R.flash = ''; vib(25);
+    if (!R.queue.length) micStop();
+  }
+  if (R.flash) R.flashT = setTimeout(() => { if (R) { R.flash = ''; mode = ''; render(); } }, 1600);
+  mode = ''; render();
+}
+/* time's up: whatever they were saying for the current question still gets saved (you can clear it in the review) */
+function finishRun() {
+  const f = fm();
+  if (R && R.queue.length && f) {
+    const i = R.queue[0], t = clean(take(), f.qs[i]);
+    if (t && !dupOf(i, t)) G().child('fma/' + f.run + '/' + i).set(t);
+  }
+  micStop(); reviewK = R ? R.k : null; R = null; mode = '';
+  releaseWake();
+}
+
+/* keep the screen on while the clock runs */
+let wake = null;
+async function holdWake() { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+function releaseWake() { try { wake && wake.release(); } catch (e) {} wake = null; }
+
+/* ---------- taps ---------- */
+main.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const f = fm();
+  if (b.dataset.start != null) {
+    const j = +b.dataset.start, nm = ($('nm' + j).value || '').trim();
+    if (j === 1 && !res(0)) { b.textContent = 'Do player 1 first'; return; }
+    cmd('fmStart', { k: j, name: nm || 'Player ' + (j + 1) }); reviewK = null; mode = '';
+    b.disabled = true; b.textContent = 'Setting up…';
+  } else if (b.id === 'go') {
+    micStart(true); holdWake(); cmd('fmGo'); b.disabled = true; b.textContent = 'GO!';
+  } else if (b.id === 'cancel') { cmd('clear'); R = null; }
+  else if (b.id === 'next') submitNext(false);
+  else if (b.id === 'pass') submitNext(true);
+  else if (b.id === 'micBtn') { micErr = ''; if (recOn) { try { rec.stop(); } catch (e) {} } else micStart(); paintHeard(); }
+  else if (b.id === 'stop') { if (b.dataset.armed) cmd('fmStop'); else { b.dataset.armed = 1; b.textContent = 'Tap again to end'; setTimeout(() => { b.textContent = 'End clock'; delete b.dataset.armed; }, 2500); } }
+  else if (b.dataset.review != null) { reviewK = +b.dataset.review; mode = ''; render(); }
+  else if (b.dataset.show != null) { cmd('show', { k: +b.dataset.k, i: +b.dataset.show }); b.disabled = true; }
+  else if (b.dataset.score != null) { cmd('score', { k: +b.dataset.k, i: +b.dataset.score }); b.disabled = true; }
+  else if (b.id === 'clearAll') { if (b.dataset.armed) { cmd('clear'); reviewK = null; R = null; } else { b.dataset.armed = 1; b.textContent = 'Tap again: wipes both players'; setTimeout(() => { b.textContent = 'Clear Fast Money'; delete b.dataset.armed; }, 3000); } }
+});
+/* fixing an answer in the review: the TV re-checks it against the board */
+main.addEventListener('change', e => {
+  const t = e.target; if (t.dataset.ri == null) return;
+  const f = fm(); if (!f || f.k !== +t.dataset.rk) { t.blur(); return; }   // only the latest run can be edited
+  G().child('fma/' + f.run + '/' + t.dataset.ri).set(t.value.trim().slice(0, 60));
+  t.blur();
+});
+main.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.ri != null) e.target.blur(); });
+
+/* ---------- connect ---------- */
+function askCode(err) {
+  mode = 'code';
+  main.innerHTML = `<h2>Host Fast Money</h2><p class="dim">Type the 4-letter code on the TV.</p>
+    <input class="t" id="codeIn" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="CODE" style="text-align:center;letter-spacing:.3em;text-transform:uppercase" value="${esc(code)}">
+    <button class="btn on big" id="codeGo">Connect</button>${err ? `<p class="err">${esc(err)}</p>` : ''}`;
+  $('codeGo').onclick = () => { code = $('codeIn').value.toUpperCase().replace(/[^A-Z]/g, ''); if (code.length === 4) start(); else askCode('Codes are 4 letters.'); };
+}
+function start() {
+  if (!db) { main.innerHTML = '<h2>Not set up yet</h2><p class="dim">The game\'s live connection isn\'t configured yet.</p>'; return; }
+  history.replaceState(null, '', '?g=' + code);
+  G().child('players').on('value', s => { players = s.val() || {}; if (mode.startsWith('home:')) { mode = ''; render(); } });
+  G().child('live').on('value', s => {
+    if (!s.exists()) { askCode('No game with that code is running. Check the TV.'); return; }
+    live = s.val() || {};
+    const f = fm();
+    if (R && f && f.run !== R.run && f.phase !== 'done') { micStop(); R = null; }
+    if (R && !f) { micStop(); R = null; mode = ''; }
+    render();
+  }, () => askCode('Couldn\'t reach the game. Check your signal.'));
+}
+setInterval(() => {
+  const f = fm();
+  if (f && f.host && f.phase === 'run' && R) {
+    paintClock(f);
+    if (FEUD.now() > f.deadline + 400 && R.queue.length) { finishRun(); render(); }
+  }
+}, 200);
+if (code.length === 4) start(); else askCode();
+}
+</script>
+</body>
+</html>

@@ -113,8 +113,8 @@ function render() {
   if (!me) return;
   const L = live, q = `<p class="q">${esc(L.q || '')}</p>`;
   const fm = L.fm;
-  if (fm && fm.phase === 'run') {
-    if (fm.pid === pid) return renderFM(fm);
+  if (fm && (fm.phase === 'run' || fm.phase === 'ready')) {
+    if (fm.pid === pid && !fm.host && fm.phase === 'run') return renderFM(fm);
     return set('fm-watch', `${q}<div class="state"><h2>Fast Money</h2><p>${esc(fm.name)} is on the clock. No hints!</p></div>`);
   }
   if (L.phase === 'open') {

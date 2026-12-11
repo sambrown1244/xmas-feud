@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id), esc = FEUD.esc;
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
 if (!S || !Array.isArray(S.rounds)) S = { rounds: structuredClone(FEUD.SAMPLE), sample: true, nA: 'Team Naughty', nB: 'Team Nice', sA: 0, sB: 0, cur: 0 };
-S.ansSec = S.ansSec || 15; S.fmSec = S.fmSec || 30; S.code = S.code || FEUD.code(); S.fm = S.fm || [null, null];
+S.ansSec = S.ansSec || 15; S.fmSec = S.fmSec || 20; if (!S.fmV) { if (S.fmSec === 30) S.fmSec = 20; S.fmV = 2; } S.code = S.code || FEUD.code(); S.fm = (S.fm || [null, null]).map(r => r ? Object.assign({ revA: [], m: [], dup: [] }, r) : null);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 const P = { shown: new Set(), x: 0, banked: false };                 // this round's board
@@ -23,6 +23,8 @@ const wrong = () => { tone(110, .8, 'sawtooth', .35); tone(116, .8, 'square', .1
 const cheer = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .35, 'triangle', .22, i * .09));
 const buzzIn = () => { tone(740, .18, 'square', .25); tone(988, .3, 'square', .22, .16); };
 const tick = () => tone(1200, .05, 'square', .08);
+const dupBuzz = () => { tone(150, .28, 'square', .3); tone(150, .4, 'square', .3, .36); };
+const secsFor = k => (+S.fmSec || 20) + (k ? 5 : 0);   // like the show: player 2 gets 5 more seconds
 document.addEventListener('pointerdown', () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {} }, { once: true });
 
 /* ---------- rounds ---------- */
@@ -42,8 +44,17 @@ function pushLive() {
   G().child('live').set({
     phase: L.phase, q: r.q, round: S.cur + 1, qid: L.qid || '', team: L.team || '', openAt: L.openAt || 0,
     who: L.who || '', whoName: L.who ? pname(L.who) : '', deadline: L.deadline || 0, last: L.last || null,
-    nA: S.nA || 'Team 1', nB: S.nB || 'Team 2', sA: S.sA, sB: S.sB, fm: L.fm || null, ansSec: S.ansSec
+    nA: S.nA || 'Team 1', nB: S.nB || 'Team 2', sA: S.sA, sB: S.sB, fm: L.fm || null, ansSec: S.ansSec,
+    fmRes: S.fm.map(fmPub)
   }).catch(e => console.error(e));
+}
+
+/* Fast Money results for the host's phone (Firebase can't store undefined, so fill every slot) */
+function fmPub(run) {
+  if (!run) return false;
+  const f = (arr, d) => [0, 1, 2, 3, 4].map(i => arr && arr[i] != null ? arr[i] : d);
+  return { name: run.name || '', has: [0, 1, 2, 3, 4].map(i => run.answers[i] != null), a: f(run.answers, ''), pts: f(run.pts, 0).map(x => +x || 0),
+    m: f(run.m, ''), dup: f(run.dup, false), revA: f(run.revA, false), rev: f(run.rev, false) };
 }
 
 /* ---------- board ---------- */
@@ -172,41 +183,66 @@ function attachGame() {
   if (playersRef) playersRef.off();
   playersRef = G().child('players');
   playersRef.on('value', s => { players = s.val() || {}; renderRoster(); renderLive(); });
+  attachCmds();
   pushLive();
 }
 $('rA').parentElement.parentElement.addEventListener('click', e => { const b = e.target.closest('[data-kick]'); if (b && db) G().child('players/' + b.dataset.kick).remove(); });
 $('newCode').onclick = () => { S.code = FEUD.code(); save(); players = {}; attachGame(); renderJoin(); renderLive(); };
 
-/* ---------- Fast Money ---------- */
+/* ---------- Fast Money ----------
+   Two ways to run it:
+   - Host mode (like the show): the host's phone (remote.html) starts each player, listens to the
+     answers with its mic, and reveals each answer, then its points, on the TV.
+   - Typing mode (backup): the player answers on their own phone. */
 let fmRef = null;
+const fmTot = run => run ? run.pts.reduce((s, p, i) => s + (run.rev[i] ? +p || 0 : 0), 0) : 0;
 function fmRender() {
   const qs = fmQs();
   [0, 1].forEach(k => {
     const run = S.fm[k], col = $('fmc' + k);
-    const head = `<h3><span>${run ? esc(run.name) : 'Player ' + (k + 1)}</span><span>${run ? run.pts.reduce((s, p, i) => s + (run.rev[i] ? +p || 0 : 0), 0) : ''}</span></h3>`;
+    const hide = k === 0 && L.fm && L.fm.k === 1 && L.fm.phase !== 'done';   // cover player 1's answers while player 2 plays
+    const head = `<h3><span>${run ? esc(run.name) : 'Player ' + (k + 1)}</span><span>${run && !hide ? fmTot(run) : ''}</span></h3>`;
     col.innerHTML = head + [0, 1, 2, 3, 4].map(i => {
-      const t = run && run.answers[i], r = run && run.rev[i];
-      return `<div class="fmrow"><button class="${r ? '' : 'hid'}" data-k="${k}" data-i="${i}" title="${esc(qs[i] ? qs[i].q : '')}">${esc(t || '—')}</button>${r ? `<b><input type="number" data-pk="${k}" data-pi="${i}" value="${+run.pts[i] || 0}" style="width:100%;background:none;border:0;text-align:center;font:inherit;color:inherit" aria-label="Points"></b>` : '<b></b>'}</div>`;
+      const t = run && run.answers[i], r = run && run.rev[i] && !hide, ra = run && (run.revA[i] || run.rev[i]) && !hide;
+      return `<div class="fmrow"><button class="${ra ? '' : 'hid'}" data-k="${k}" data-i="${i}" title="${esc(qs[i] ? qs[i].q : '')}">${esc(t || '—')}</button>${r ? `<b><input type="number" data-pk="${k}" data-pi="${i}" value="${+run.pts[i] || 0}" style="width:100%;background:none;border:0;text-align:center;font:inherit;color:inherit" aria-label="Points"></b>` : '<b></b>'}</div>`;
     }).join('');
   });
-  $('fmTotal').textContent = S.fm.reduce((s, run) => s + (run ? run.pts.reduce((a, p, i) => a + (run.rev[i] ? +p || 0 : 0), 0) : 0), 0);
-  const left = L.fm && L.fm.phase === 'run' ? Math.max(0, Math.ceil((L.fm.deadline - FEUD.now()) / 1000)) : null;
+  const hide0 = L.fm && L.fm.k === 1 && L.fm.phase !== 'done';
+  $('fmTotal').textContent = (hide0 ? 0 : fmTot(S.fm[0])) + fmTot(S.fm[1]);
+  $('fmTotal').classList.toggle('win', fmTot(S.fm[0]) + fmTot(S.fm[1]) >= 200 && !hide0);
+  const live = L.fm && L.fm.phase === 'run', left = live ? Math.max(0, Math.ceil((L.fm.deadline - FEUD.now()) / 1000)) : null;
+  const n = L.fm && S.fm[L.fm.k] ? S.fm[L.fm.k].answers.filter(x => x != null).length : 0;
   $('fmMsg').innerHTML = !qs.length ? 'Check "Fast Money" on 5 rounds in Edit to use them here.'
-    : L.fm && L.fm.phase === 'run' ? `<b>${esc(L.fm.name)}</b> is answering on their phone… <em>${(S.fm[L.fm.k].answers.filter(Boolean).length)}/5 in</em>`
-    : 'Pick a player and start. Their phone gets the questions and the clock. Click answers to reveal.';
+    : L.fm && L.fm.phase === 'ready' ? `<b>${esc(L.fm.name)}</b> is up for Fast Money. <em>${L.fm.secs} seconds on the clock.</em>`
+    : live ? `<b>${esc(L.fm.name)}</b> is on the clock${L.fm.host ? '' : ' (answering on their phone)'}… <em>${n}/${qs.length} in</em>`
+    : 'Run it from your phone: scan the host code. Or pick a player for typing mode. Click an answer to show it, click again for points.';
   $('fmLive').querySelector('.clock')?.remove();
-  if (left != null) { const f = (L.fm.deadline - FEUD.now()) / (S.fmSec * 1000); $('fmLive').insertAdjacentHTML('beforeend', `<div class="clock${left <= 5 ? ' low' : ''}" style="--f:${Math.max(0, f).toFixed(3)}"><span>${left}</span></div>`); }
+  if (live) { const f = (L.fm.deadline - FEUD.now()) / (L.fm.secs * 1000); $('fmLive').insertAdjacentHTML('beforeend', `<div class="clock${left <= 5 ? ' low' : ''}" style="--f:${Math.max(0, Math.min(1, f)).toFixed(3)}"><span>${left}</span></div>`); }
+  else if (L.fm && L.fm.phase === 'ready') $('fmLive').insertAdjacentHTML('beforeend', `<div class="clock"><span>${L.fm.secs}</span></div>`);
+  renderHostCode();
 }
-function fmStart(k) {
+let hostQrFor = '';
+function renderHostCode() {
+  const box = $('fmHost'); if (!box) return;
+  box.hidden = !db || !!(L.fm && L.fm.phase !== 'done') || !!S.fmHostHide;
+  $('fmHostBtn').classList.toggle('on', !box.hidden);
+  if (box.hidden) return;
+  const u = new URL('remote.html?g=' + S.code, location.href).href;
+  $('fmHostLink').textContent = u.replace(/^https?:\/\//, ''); $('fmHostLink').href = u;
+  if (hostQrFor !== u) { hostQrFor = u; $('fmQr').innerHTML = ''; try { new QRCode($('fmQr'), { text: u, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.M }); } catch (e) { $('fmQr').textContent = 'QR unavailable'; } }
+}
+function fmStart(k, o = {}) {
   if (!db) { alertFm('Phones aren\'t connected yet.'); return; }
-  const pid = $('fmWho').value, qs = fmQs();
-  if (!pid) { alertFm('Nobody has joined yet.'); return; }
+  const qs = fmQs();
   if (qs.length < 1) { alertFm('Check "Fast Money" on some rounds in Edit first.'); return; }
+  let pid = null, name;
+  if (o.host) name = String(o.name || '').trim().slice(0, 24) || 'Player ' + (k + 1);
+  else { pid = $('fmWho').value; if (!pid) { alertFm('Nobody has joined yet.'); return; } name = pname(pid); }
   closeBuzzers(true);
   if (fmRef) fmRef.off();
-  S.fm[k] = { pid, name: pname(pid), answers: [], rev: [], pts: [] };
-  const runId = Date.now().toString(36);
-  L.fm = { k, pid, name: pname(pid), run: runId, qs: qs.map(r => r.q), secs: S.fmSec, deadline: FEUD.now() + S.fmSec * 1000, phase: 'run' };
+  S.fm[k] = { pid, name, answers: [], rev: [], revA: [], pts: [], m: [], dup: [] };
+  const runId = Date.now().toString(36), secs = secsFor(k);
+  L.fm = { k, pid, name, run: runId, qs: qs.map(r => r.q), secs, host: !!o.host, deadline: o.host ? 0 : FEUD.now() + secs * 1000, phase: o.host ? 'ready' : 'run' };
   L.phase = 'fm';
   fmRef = G().child('fma/' + runId);
   fmRef.on('value', s => {
@@ -214,26 +250,68 @@ function fmStart(k) {
     qs.forEach((r, i) => {
       const t = v[i]; if (t == null) return;
       run.answers[i] = String(t);
-      const m = FEUD.match(String(t), top8(r)), dup = k === 1 && S.fm[0] && S.fm[0].answers[i] && FEUD.match(String(t), [{ t: S.fm[0].answers[i] }]).i === 0;
+      const m = String(t).trim() ? FEUD.match(String(t), top8(r)) : { i: -1 };
+      const other = S.fm[1 - k] && S.fm[1 - k].answers[i];
+      const dup = k === 1 && !!other && !!String(t).trim() && FEUD.match(String(t), [{ t: other }]).i === 0;
+      run.m[i] = m.i >= 0 ? top8(r)[m.i].t : '';
+      run.dup[i] = dup;
       run.pts[i] = dup ? 0 : m.i >= 0 ? +top8(r)[m.i].p || 0 : 0;
     });
-    save(); fmRender();
-    if (qs.every((_, i) => v[i] != null)) fmEnd();
+    save(); fmRender(); pushLive();
+    if (L.fm && L.fm.run === runId && L.fm.phase === 'run' && qs.every((_, i) => v[i] != null)) fmEnd();
   });
+  if (o.host) view('fm');
   save(); pushLive(); fmRender();
 }
+function fmGo() {
+  if (!L.fm || L.fm.phase !== 'ready') return;
+  L.fm.phase = 'run'; L.fm.deadline = FEUD.now() + L.fm.secs * 1000; L.phase = 'fm';
+  tone(660, .15, 'square', .2); tone(990, .3, 'square', .2, .15);
+  pushLive(); fmRender();
+}
 function fmTick() { const left = L.fm.deadline - FEUD.now(); if (left <= -800) fmEnd(); else { const s = Math.ceil(left / 1000); if (s !== lastSec && s <= 5 && s > 0) tick(); lastSec = s; fmRender(); } }
-function fmEnd() { if (!L.fm || L.fm.phase !== 'run') return; L.fm.phase = 'done'; tone(523, .6, 'triangle', .3); L.phase = 'idle'; pushLive(); fmRender(); }
+function fmEnd() { if (!L.fm || L.fm.phase === 'done') return; L.fm.phase = 'done'; tone(523, .6, 'triangle', .3); L.phase = 'idle'; pushLive(); fmRender(); }
 function alertFm(m) { $('fmMsg').textContent = m; }
+/* what: 'a' shows the answer, 'p' shows its points (and the answer if it wasn't up yet) */
+function fmReveal(k, i, what) {
+  const run = S.fm[k]; if (!run || run.answers[i] == null) return;
+  const before = fmTot(S.fm[0]) + fmTot(S.fm[1]);
+  if (what === 'a') { if (run.revA[i] || run.rev[i]) return; run.revA[i] = true; tone(420, .12, 'triangle', .2); }
+  else { if (run.rev[i]) return; run.revA[i] = true; run.rev[i] = true; (+run.pts[i] > 0 ? ding : wrong)(); }
+  const after = fmTot(S.fm[0]) + fmTot(S.fm[1]);
+  if (before < 200 && after >= 200) setTimeout(cheer, 700);
+  save(); fmRender(); pushLive();
+}
 $('fm').addEventListener('click', e => {
   const b = e.target.closest('button[data-k]'); if (!b) return;
-  const run = S.fm[+b.dataset.k], i = +b.dataset.i; if (!run || !run.answers[i] || run.rev[i]) return;
-  run.rev[i] = true; (+run.pts[i] > 0 ? ding : wrong)(); save(); fmRender();
+  const run = S.fm[+b.dataset.k], i = +b.dataset.i; if (!run || run.answers[i] == null || run.rev[i]) return;
+  fmReveal(+b.dataset.k, i, run.revA[i] ? 'p' : 'a');
 });
-$('fm').addEventListener('change', e => { const t = e.target; if (t.dataset.pk == null) return; S.fm[+t.dataset.pk].pts[+t.dataset.pi] = +t.value || 0; save(); fmRender(); });
+$('fm').addEventListener('change', e => { const t = e.target; if (t.dataset.pk == null) return; S.fm[+t.dataset.pk].pts[+t.dataset.pi] = +t.value || 0; save(); fmRender(); pushLive(); });
 $('fmGo').onclick = () => fmStart(0); $('fmGo2').onclick = () => fmStart(1);
-$('fmStop').onclick = () => { if (L.fm) { L.fm.deadline = FEUD.now(); fmEnd(); } };
-$('fmReset').onclick = () => { if (fmRef) fmRef.off(); S.fm = [null, null]; L.fm = null; L.phase = 'idle'; save(); pushLive(); fmRender(); };
+$('fmStop').onclick = () => { if (L.fm) { if (L.fm.phase === 'ready') L.fm.phase = 'run'; L.fm.deadline = FEUD.now(); fmEnd(); } };
+function fmClear() { if (fmRef) fmRef.off(); S.fm = [null, null]; L.fm = null; L.phase = 'idle'; save(); pushLive(); fmRender(); }
+$('fmReset').onclick = fmClear;
+$('fmHostBtn').onclick = () => { S.fmHostHide = !S.fmHostHide; save(); renderHostCode(); };
+
+/* ---------- commands from the host's phone ---------- */
+let cmdRef = null;
+function attachCmds() {
+  if (cmdRef) cmdRef.off();
+  cmdRef = G().child('cmd');
+  cmdRef.on('child_added', s => {
+    const c = s.val() || {}; s.ref.remove();
+    if (!c.at || FEUD.now() - c.at > 30000) return;   // ignore leftovers from earlier
+    if (c.type === 'fmStart') fmStart(c.k === 1 ? 1 : 0, { host: true, name: c.name });
+    else if (c.type === 'fmGo') fmGo();
+    else if (c.type === 'fmStop') { if (L.fm && L.fm.phase === 'run') { L.fm.deadline = FEUD.now(); fmEnd(); } }
+    else if (c.type === 'dup') dupBuzz();
+    else if (c.type === 'show') fmReveal(c.k, c.i, 'a');
+    else if (c.type === 'score') fmReveal(c.k, c.i, 'p');
+    else if (c.type === 'clear') fmClear();
+    else if (c.type === 'view') view('fm');
+  });
+}
 
 /* ---------- editor ---------- */
 function renderEdit() {
@@ -264,7 +342,7 @@ $('rounds').addEventListener('click', e => {
   }
 });
 $('ansSec').oninput = e => { S.ansSec = Math.min(60, Math.max(5, +e.target.value || 15)); save(); };
-$('fmSec').oninput = e => { S.fmSec = Math.min(120, Math.max(10, +e.target.value || 30)); save(); };
+$('fmSec').oninput = e => { S.fmSec = Math.min(120, Math.max(10, +e.target.value || 20)); save(); };
 $('addR').onclick = () => { S.rounds.push({ q: 'New question', a: [], raw: '', fm: false }); save(); renderEdit(); };
 $('loadSample').onclick = e => { const b = e.currentTarget; if (b.dataset.armed) { S.rounds = structuredClone(FEUD.SAMPLE); S.sample = true; S.cur = 0; save(); renderEdit(); b.textContent = 'Restore sample rounds'; delete b.dataset.armed; } else { b.dataset.armed = 1; b.textContent = 'Tap again: replaces your rounds'; setTimeout(() => { b.textContent = 'Restore sample rounds'; delete b.dataset.armed; }, 3000); } };
 

@@ -160,6 +160,10 @@
 .fmrow b{display:grid;place-items:center;font-family:"Anton";font-size:30px;background:#0a2466;border-radius:8px;border:2px solid #4f7fe8}
 .fmtot{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-family:"Anton";font-size:clamp(34px,4vw,60px)}
 .fmtot span{color:var(--gold)}
+.fmtot span.win{color:#6ee7a0;text-shadow:0 0 24px rgba(110,231,160,.6)}
+.fmhost{display:flex;gap:16px;align-items:center;background:rgba(11,31,82,.85);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.fmhost #fmQr{background:#fff;padding:8px;border-radius:10px;flex:none;line-height:0}
+.fmhost p{margin:4px 0 0;color:var(--dim)}.fmhost a{color:var(--gold);word-break:break-all}
 .fmqs{margin-top:12px;color:var(--dim);font-size:14px}
 @media(max-width:700px){.fmgrid{grid-template-columns:1fr}}
 </style>
@@ -167,16 +171,18 @@
   <div class="fmtop">
     <h2>Fast Money</h2>
     <span class="gap" style="flex:1"></span>
-    <select id="fmWho" aria-label="Player for this run"></select>
-    <button class="btn on" id="fmGo">Start player 1</button>
-    <button class="btn" id="fmGo2">Start player 2</button>
+    <button class="btn" id="fmHostBtn">📱 Host phone</button>
+    <select id="fmWho" aria-label="Player for typing mode" title="Typing mode: the player answers on their own phone"></select>
+    <button class="btn" id="fmGo" title="Typing mode">Type: player 1</button>
+    <button class="btn" id="fmGo2" title="Typing mode">Type: player 2</button>
     <button class="btn" id="fmStop">Stop clock</button>
     <button class="btn" id="fmReset">Clear</button>
   </div>
+  <div class="fmhost" id="fmHost" hidden><div id="fmQr"></div><div><b>Host it from your phone</b><p>Scan this, or open <a id="fmHostLink" target="_blank" rel="noopener"></a>. Your phone shows each question, listens to the answers, and reveals them here when you're ready.</p></div></div>
   <div class="live" id="fmLive"><div class="msg" id="fmMsg">Pick a player and start. Their phone gets 5 questions and the clock.</div></div>
   <div class="fmgrid" style="margin-top:14px"><div class="fmcol" id="fmc0"></div><div class="fmcol" id="fmc1"></div></div>
   <div class="fmtot"><div>Total</div><span id="fmTotal">0</span></div>
-  <p class="fmqs">Click an answer to reveal it. Points come from the matching survey answer; click the points box to type your own if it was close.</p>
+  <p class="fmqs">Click an answer to show it, click again to show its points. Points come from the matching survey answer; click the points box to type your own if it was close.</p>
 </section>
 
 <style>
@@ -207,7 +213,7 @@
   <p>Points are the % of people who gave that answer. "Also counts" is a comma list of other ways to say it; typos and plurals are already forgiven. To load survey results: open the form's Responses tab, click "Link to Sheets", copy one question's column, paste it on the right, and press Tally. Rounds checked "Fast Money" are saved for the final.</p>
   <div class="sets">
     <label>Seconds to type an answer <input type="number" min="5" max="60" id="ansSec"></label>
-    <label>Fast Money seconds <input type="number" min="10" max="120" id="fmSec"></label>
+    <label>Fast Money seconds, player 1 <input type="number" min="10" max="120" id="fmSec"> <small style="color:var(--dim);font-weight:400">(player 2 gets 5 more)</small></label>
   </div>
   <div id="rounds"></div>
   <div class="erow"><button class="btn on" id="addR">+ Add round</button><button class="btn" id="loadSample">Restore sample rounds</button></div>
