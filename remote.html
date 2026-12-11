@@ -90,30 +90,37 @@ const joinT = (a, b) => [a, b].map(x => (x || '').trim()).filter(Boolean).join('
 function makeRec() {
   const r = new SR();
   r.continuous = true; r.interimResults = true; r.lang = 'en-US'; r.maxAlternatives = 1;
-  r.onresult = e => { sess = Array.from(e.results).map(x => x[0].transcript).join(' '); micErr = ''; paintHeard(); };
+  r.onresult = e => { if (r !== rec) return; sess = Array.from(e.results).map(x => x[0].transcript).join(' '); micErr = ''; paintHeard(); };
   r.onerror = e => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { wantRec = false; micErr = 'Mic is blocked. Allow the microphone for this site in Settings, or type answers in the review.'; }
+    if (r !== rec) return;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { wantRec = false; micErr = 'Mic is blocked. In Settings > Safari > Microphone, allow it, then tap “Mic”.'; }
     else if (e.error !== 'no-speech' && e.error !== 'aborted') micErr = 'Mic hiccup (' + e.error + '). Tap “Mic” to restart.';
     paintHeard();
   };
   r.onend = () => {
+    if (r !== rec) return;
     recOn = false;
     if (wantRec) carry = joinT(carry, sess.slice(mark));            // keep what was heard so far in this answer
     sess = ''; mark = 0;
-    if (wantRec) setTimeout(() => { if (wantRec && !recOn) try { r.start(); recOn = true; } catch (e) { micErr = 'Tap “Mic” to restart listening.'; } paintHeard(); }, 60);
+    if (wantRec) setTimeout(() => { if (r === rec && wantRec && !recOn) try { r.start(); recOn = true; } catch (e) { micErr = 'Mic stopped. Tap “Mic” (or Next) to restart.'; } paintHeard(); }, 60);
     paintHeard();
   };
   return r;
 }
+/* iPhones don't like reusing a recognizer once it has stopped, so every (re)start inside a tap gets a brand-new one */
+function dropRec() { const old = rec; rec = null; recOn = false; if (old) { old.onresult = old.onerror = old.onend = null; try { old.abort(); } catch (e) {} } }
 function micStart(fresh) {
   if (!SR) return;
-  if (fresh) { try { rec && recOn && rec.abort(); } catch (e) {} recOn = false; sess = ''; mark = 0; carry = ''; }
-  wantRec = true;
-  rec = rec || makeRec();
-  if (!recOn) try { rec.start(); recOn = true; } catch (e) {}
+  if (fresh) { dropRec(); sess = ''; mark = 0; carry = ''; }
+  wantRec = true; micErr = '';
+  if (!recOn) {
+    carry = joinT(carry, sess.slice(mark)); sess = ''; mark = 0;
+    dropRec(); rec = makeRec();
+    try { rec.start(); recOn = true; } catch (e) { micErr = 'Couldn’t start the mic. Tap “Mic” to try again.'; }
+  }
   paintHeard();
 }
-function micStop() { wantRec = false; try { rec && rec.abort(); } catch (e) {} recOn = false; sess = ''; mark = 0; carry = ''; }
+function micStop() { wantRec = false; dropRec(); sess = ''; mark = 0; carry = ''; }
 const segment = () => joinT(carry, sess.slice(mark));
 function take() { const t = segment(); carry = ''; mark = sess.length; return t; }
 
@@ -290,7 +297,7 @@ main.addEventListener('click', e => {
   } else if (b.id === 'cancel') { cmd('clear'); R = null; }
   else if (b.id === 'next') submitNext(false);
   else if (b.id === 'pass') submitNext(true);
-  else if (b.id === 'micBtn') { micErr = ''; if (recOn) { try { rec.stop(); } catch (e) {} } else micStart(); paintHeard(); }
+  else if (b.id === 'micBtn') { if (recOn) { carry = joinT(carry, sess.slice(mark)); sess = ''; mark = 0; dropRec(); } micStart(); }
   else if (b.id === 'stop') { if (b.dataset.armed) cmd('fmStop'); else { b.dataset.armed = 1; b.textContent = 'Tap again to end'; setTimeout(() => { b.textContent = 'End clock'; delete b.dataset.armed; }, 2500); } }
   else if (b.dataset.review != null) { reviewK = +b.dataset.review; mode = ''; render(); }
   else if (b.dataset.show != null) { cmd('show', { k: +b.dataset.k, i: +b.dataset.show }); b.disabled = true; }
