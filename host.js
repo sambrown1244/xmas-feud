@@ -24,7 +24,7 @@ const cheer = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .35, 'triang
 const buzzIn = () => { tone(740, .18, 'square', .25); tone(988, .3, 'square', .22, .16); };
 const tick = () => tone(1200, .05, 'square', .08);
 const dupBuzz = () => { tone(150, .28, 'square', .3); tone(150, .4, 'square', .3, .36); };
-const secsFor = k => (+S.fmSec || 20) + (k ? 5 : 0);   // like the show: player 2 gets 5 more seconds
+const secsFor = k => (+S.fmSec || 20) + (k && !S.fmH2H ? 5 : 0);   // like the show: player 2 gets 5 more seconds (not in head-to-head)
 document.addEventListener('pointerdown', () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {} }, { once: true });
 
 /* ---------- rounds ---------- */
@@ -242,7 +242,7 @@ function fmStart(k, o = {}) {
   if (fmRef) fmRef.off();
   S.fm[k] = { pid, name, answers: [], rev: [], revA: [], pts: [], m: [], dup: [] };
   const runId = Date.now().toString(36), secs = secsFor(k);
-  L.fm = { k, pid, name, run: runId, qs: qs.map(r => r.q), secs, host: !!o.host, deadline: o.host ? 0 : FEUD.now() + secs * 1000, phase: o.host ? 'ready' : 'run' };
+  L.fm = { k, pid, name, run: runId, qs: qs.map(r => r.q), secs, host: !!o.host, h2h: !!S.fmH2H, deadline: o.host ? 0 : FEUD.now() + secs * 1000, phase: o.host ? 'ready' : 'run' };
   L.phase = 'fm';
   fmRef = G().child('fma/' + runId);
   fmRef.on('value', s => {
@@ -252,7 +252,7 @@ function fmStart(k, o = {}) {
       run.answers[i] = String(t);
       const m = String(t).trim() ? FEUD.match(String(t), top8(r)) : { i: -1 };
       const other = S.fm[1 - k] && S.fm[1 - k].answers[i];
-      const dup = k === 1 && !!other && !!String(t).trim() && FEUD.match(String(t), [{ t: other }]).i === 0;
+      const dup = k === 1 && !S.fmH2H && !!other && !!String(t).trim() && FEUD.match(String(t), [{ t: other }]).i === 0;
       run.m[i] = m.i >= 0 ? top8(r)[m.i].t : '';
       run.dup[i] = dup;
       run.pts[i] = dup ? 0 : m.i >= 0 ? +top8(r)[m.i].p || 0 : 0;
@@ -381,6 +381,11 @@ function view(v) {
   if (v === 'play') { if (S.cur >= mainIdx().length) S.cur = 0; renderPlay(); }
 }
 $('tabJoin').onclick = () => view('join'); $('tabPlay').onclick = () => view('play'); $('tabFM').onclick = () => view('fm'); $('tabEdit').onclick = () => view('edit');
+/* head-to-head Fast Money for the Series: series.html opens this page with ?h2h=1#fm */
+const qp = new URLSearchParams(location.search);
+if (qp.has('h2h')) { S.fmH2H = qp.get('h2h') === '1'; save(); }
+$('fmH2H').checked = !!S.fmH2H;
+$('fmH2H').onchange = e => { S.fmH2H = e.target.checked; save(); fmRender(); };
 attachGame();
-view(db ? 'join' : 'play');
+view(location.hash === '#fm' ? 'fm' : db ? 'join' : 'play');
 }

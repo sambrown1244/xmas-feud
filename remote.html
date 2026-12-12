@@ -154,7 +154,7 @@ let R = null;   // { run, k, queue: [question indexes left], flash, flashT }
 function fm() { return live.fm || null; }
 function res(k) { const r = live.fmRes && live.fmRes[k]; return r || null; }
 function dupOf(i, text) {
-  const f = fm(); if (!f || f.k !== 1) return false;
+  const f = fm(); if (!f || f.k !== 1 || f.h2h) return false;
   const p1 = res(0); if (!p1 || !p1.a || !p1.a[i]) return false;
   return FEUD.match(text, [{ t: p1.a[i] }]).i === 0;
 }
@@ -190,7 +190,7 @@ function renderHome() {
     return `<div class="card"><h3><span>Player ${j + 1}${r ? ': ' + esc(r.name) : ''}</span><span>${pts}</span></h3>
       ${r ? `<button class="btn" data-review="${j}">Review ${esc(r.name)}'s answers</button>` : ''}
       <input class="t" id="nm${j}" list="names" maxlength="24" autocomplete="off" placeholder="Who's playing?" value="${esc(r ? r.name : '')}">
-      <button class="btn ${!r && (j === 0 || p[0]) ? 'on' : ''} big" data-start="${j}">${r ? 'Redo' : 'Set up'} player ${j + 1}${j ? ' (25s)' : ' (20s)'}</button></div>`;
+      <button class="btn ${!r && (j === 0 || p[0]) ? 'on' : ''} big" data-start="${j}">${r ? 'Redo' : 'Set up'} player ${j + 1}</button></div>`;
   };
   let review = '';
   if (k != null && p[k]) {

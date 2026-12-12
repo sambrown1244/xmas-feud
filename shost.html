@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#06122e">
+<title>Series Host</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+:root{--ta:#d7263d;--tb:#1f9d55}
+body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.bar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.bar .brand{font-size:22px}
+.sc{margin-left:auto;font-family:"Anton";font-size:22px}
+main{flex:1;display:flex;flex-direction:column;gap:12px;padding:12px 16px 24px}
+h2{font-family:"Anton";font-weight:400;font-size:30px;line-height:1;margin:0;color:var(--gold)}
+.dim{color:var(--dim);margin:0}
+.card{background:rgba(11,31,82,.85);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.card.cur{border-color:var(--gold)}
+.card h3{margin:0;font-family:"Barlow Condensed";font-weight:800;font-size:22px;display:flex;gap:8px;align-items:center}
+.card h3 i{font-style:normal;font-family:"Anton";font-weight:400;background:var(--gold);color:#2a1a00;border-radius:6px;width:28px;height:28px;display:grid;place-items:center;font-size:16px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+input.t{width:100%;font-size:18px;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:#06122e;-webkit-user-select:text;user-select:text}
+.btn{min-height:50px;font-size:17px}
+.btn.ta{background:var(--ta);border-color:var(--ta)}.btn.tb{background:var(--tb);border-color:var(--tb)}
+.big{min-height:64px;font-size:22px}
+.secret{background:#2a1a00;border:2px solid var(--gold);border-radius:12px;padding:10px 12px}
+.secret small{color:var(--dim);display:block;font-size:13px}
+.secret b{font-family:"Barlow Condensed";font-weight:800;font-size:28px;line-height:1.1;color:var(--gold)}
+.q{font-family:"Barlow Condensed";font-weight:800;font-size:22px;line-height:1.15}
+.st{font-weight:700;font-size:18px}
+.jb{display:grid;gap:4px}
+.jb .c{font-family:"Barlow Condensed";font-weight:800;font-size:12px;text-align:center;line-height:1.05;text-transform:uppercase;color:var(--dim)}
+.jb button{min-height:44px;border-radius:6px;border:0;background:#0a1fa3;font-family:"Anton";color:var(--gold);font-size:16px}
+.jb button:disabled{background:#081250;color:transparent}
+.gr{display:grid;grid-template-columns:70px repeat(3,1fr);gap:4px}
+.gr .h{font-size:12px;font-weight:700;text-align:center;display:grid;place-items:center;line-height:1.05;color:var(--dim)}
+.gr button{min-height:64px;border-radius:8px;border:2px dashed rgba(255,255,255,.25);background:rgba(255,255,255,.04);font-size:13px;font-weight:700;line-height:1.05;padding:2px}
+.gr button.a{background:var(--ta);border:0}.gr button.b{background:var(--tb);border:0}.gr button.sel{border:2px solid var(--gold);background:rgba(246,196,69,.2)}
+.err{color:#ff8a98}
+</style>
+</head>
+<body>
+<header class="bar"><div class="brand">Series Host</div><div class="sc" id="sc"></div></header>
+<main id="main"><p class="dim">Loading…</p></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+{
+/* Host remote for the Series: shows the answers, runs the games and gives out points.
+   It never changes anything itself; every tap is a command the TV carries out. */
+const $ = id => document.getElementById(id), esc = FEUD.esc, main = $('main');
+let code = (new URLSearchParams(location.search).get('g') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+const db = FEUD.connect();
+const R = () => db.ref('games/' + code + '/s');
+const cmd = (type, x) => R().child('cmd').push(Object.assign({ type, at: FEUD.now() }, x || {}));
+let live = {}, host = {}, last = '';
+const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+function render() {
+  const L = live, g = L.game, ae = document.activeElement;
+  $('sc').innerHTML = `<span style="color:#ff8a98">${+L.sA || 0}</span> – <span style="color:#6ee7a0">${+L.sB || 0}</span>`;
+  const key = JSON.stringify([L, host.a, host.t, host.ar]);
+  if (key === last) return;
+  if (ae && ae.tagName === 'INPUT' && main.contains(ae)) return;   // don't wipe what the host is typing
+  last = key;
+  const nm = s => s ? (L.nB || 'Team 2') : (L.nA || 'Team 1');
+  const pl = s => g ? (s ? g.pb : g.pa) : nm(s);
+  const bz = L.bz || {};
+  const bzTxt = bz.who === 0 || bz.who === 1 ? `🔔 <b>${esc(pl(bz.who))}</b> buzzed in` : bz.open ? 'Buzzers are open…' : bz.locked && bz.locked[0] && bz.locked[1] ? 'Both missed' : 'Buzzers closed';
+  const pointBtns = `<div class="g2"><button class="btn ta" data-win="${L.cur}" data-s="0">Point: ${esc(nm(0))}</button><button class="btn tb" data-win="${L.cur}" data-s="1">Point: ${esc(nm(1))}</button></div>`;
+  const back = `<button class="btn" data-c="series">← Series scoreboard</button>`;
+  let h = '';
+  if (L.view === 'game' && g && g.type === 'jeop' && L.jeop) {
+    const J = L.jeop, sc = `<p class="dim">${esc(g.pa)} <b style="color:var(--ink)">${J.p[0]}</b> · ${esc(g.pb)} <b style="color:var(--ink)">${J.p[1]}</b></p>`;
+    if (!J.clue) {
+      const n = J.cats.length;
+      h = `<h2>Jeopardy</h2>${sc}<div class="jb" style="grid-template-columns:repeat(${n},1fr)">${J.cats.map(c => `<div class="c">${esc(c)}</div>`).join('')}${[0, 1, 2, 3, 4].map(r => J.cats.map((_, c) => `<button data-jc="${c}" data-jr="${r}"${J.used.includes(c + ':' + r) ? ' disabled' : ''}>${(r + 1) * 100}</button>`).join('')).join('')}</div><p class="dim">Tap a clue to put it on the TV.</p>${pointBtns}${back}`;
+    } else {
+      h = `<h2>${esc(J.cats[J.clue.c])} · ${(J.clue.r + 1) * 100}</h2><div class="q">${esc(J.q || '')}</div><div class="secret"><small>Answer (only you see this)</small><b>${esc(host.a || '')}</b></div>
+        <div class="st">${J.show ? 'Answer is on the TV' : bzTxt}</div>${sc}
+        ${J.show ? `<button class="btn on big" data-c="back">Back to the board</button>` : `<button class="btn on big" data-c="open"${bz.open || bz.who >= 0 ? ' disabled' : ''}>Open buzzers</button>
+        <div class="g2"><button class="btn green big" data-c="ok"${bz.who >= 0 ? '' : ' disabled'}>Correct</button><button class="btn red big" data-c="no"${bz.who >= 0 ? '' : ' disabled'}>Wrong</button></div>
+        <div class="g2"><button class="btn" data-c="reveal">Show answer</button><button class="btn" data-c="back">Back to board</button></div>`}`;
+    }
+  } else if (L.view === 'game' && g && g.type === 'tune' && L.tune) {
+    const T = L.tune, done = T.p[0] >= T.to || T.p[1] >= T.to;
+    h = `<h2>Name That Tune</h2><p class="dim">Song ${Math.min(T.i + 1, T.n)} of ${T.n} · first to ${T.to} · ${esc(g.pa)} <b style="color:var(--ink)">${T.p[0]}</b> · ${esc(g.pb)} <b style="color:var(--ink)">${T.p[1]}</b></p>
+      <div class="secret"><small>Play this on Spotify (only you see it)</small><b>${esc(host.t || 'Out of songs')}</b>${host.ar ? `<small style="font-size:16px;color:var(--ink)">${esc(host.ar)}</small>` : ''}</div>
+      ${done ? `<div class="st">${esc(T.p[0] >= T.to ? g.pa : g.pb)} wins!</div>${pointBtns}` : `<div class="st">${T.rev ? 'Revealed on the TV' : bzTxt}</div>
+      ${T.rev ? `<button class="btn on big" data-c="next">Next song</button>` : `<button class="btn on big" data-c="open"${bz.open || bz.who >= 0 ? ' disabled' : ''}>Open buzzers</button>
+      <div class="g2"><button class="btn green big" data-c="ok"${bz.who >= 0 ? '' : ' disabled'}>Correct</button><button class="btn red big" data-c="no"${bz.who >= 0 ? '' : ' disabled'}>Wrong</button></div>
+      <div class="g2"><button class="btn" data-c="reveal">Reveal</button><button class="btn" data-c="next">Skip song</button></div>`}`}${back}`;
+  } else if (L.view === 'game' && g && g.type === 'grid' && L.grid) {
+    const G = L.grid;
+    h = `<h2>Immaculate Grid</h2><div class="st">${esc(pl(G.turn))}'s turn</div>
+      <div class="gr"><div></div>${G.cols.map(c => `<div class="h">${esc(c)}</div>`).join('')}${[0, 1, 2].map(r => `<div class="h">${esc(G.rows[r] || '')}</div>${[0, 1, 2].map(c => { const i = r * 3 + c, x = G.cells[i]; return `<button data-gi="${i}" class="${x ? (x.s ? 'b' : 'a') : ''}${G.sel === i ? ' sel' : ''}"${x ? ' disabled' : ''}>${x ? esc(x.n) : G.sel === i ? '?' : ''}</button>`; }).join('')}`).join('')}</div>
+      ${G.sel >= 0 ? `<p class="dim">${esc(G.rows[Math.floor(G.sel / 3)] || '')} + ${esc(G.cols[G.sel % 3] || '')}</p><input class="t" id="gn" placeholder="Who did they name?" autocomplete="off" autocorrect="off"><div class="g2"><button class="btn green big" data-c="gok">Correct</button><button class="btn red big" data-c="gno">Wrong</button></div>` : '<p class="dim">Tap the square they pick.</p>'}
+      <button class="btn" data-c="gturn">Switch turn</button>${G.last ? `<p class="dim">${esc(G.last)}</p>` : ''}${G.names.length ? `<p class="dim">Used: ${G.names.map(esc).join(', ')}</p>` : ''}${pointBtns}${back}`;
+  } else {
+    h = `<h2>Scoreboard</h2><p class="dim">First to ${+L.need || 4}. Tap Play to put a game on the TV, then give the point when it's done.</p>` + (L.games || []).map((x, i) => `<div class="card${i === L.cur ? ' cur' : ''}"><h3><i>${i + 1}</i>${esc(x.t)}${x.w === 0 ? ` <span style="color:#ff8a98">· ${esc(nm(0))} ✓</span>` : x.w === 1 ? ` <span style="color:#6ee7a0">· ${esc(nm(1))} ✓</span>` : ''}</h3>
+      <div class="g2"><input class="t" data-pg="${i}" data-s="0" value="${esc(x.pa)}" placeholder="${esc(nm(0))} player"><input class="t" data-pg="${i}" data-s="1" value="${esc(x.pb)}" placeholder="${esc(nm(1))} player"></div>
+      ${x.type === 'fm' ? `<a class="btn" href="remote.html?g=${esc(code)}">Open the Fast Money host ↗</a>` : x.type === 'link' ? '' : `<button class="btn on" data-play="${i}">Play on the TV</button>`}
+      <div class="g2"><button class="btn${x.w === 0 ? ' ta' : ''}" data-win="${i}" data-s="0">${esc(nm(0))} won</button><button class="btn${x.w === 1 ? ' tb' : ''}" data-win="${i}" data-s="1">${esc(nm(1))} won</button></div></div>`).join('');
+  }
+  main.innerHTML = h;
+}
+main.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  vib(15);
+  const d = b.dataset;
+  if (d.win != null) cmd('win', { g: +d.win, s: +d.s });
+  else if (d.play != null) cmd('play', { g: +d.play });
+  else if (d.jc != null) cmd('jclue', { c: +d.jc, r: +d.jr });
+  else if (d.gi != null) cmd('gsel', { i: +d.gi });
+  else if (d.c === 'gok' || d.c === 'gno') { const n = ($('gn') && $('gn').value) || ''; if ($('gn')) $('gn').blur(); cmd('gjudge', { ok: d.c === 'gok', n }); }
+  else if (d.c) cmd(d.c);
+});
+main.addEventListener('change', e => { const t = e.target; if (t.dataset.pg != null) cmd('pl', { g: +t.dataset.pg, s: +t.dataset.s, v: t.value.trim() }); });
+main.addEventListener('focusout', () => setTimeout(render, 0));
+main.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });
+
+function askCode(err) {
+  main.innerHTML = `<h2>Host the Series</h2><p class="dim">Type the 4-letter code on the TV.</p><input class="t" id="ci" maxlength="4" autocapitalize="characters" autocomplete="off" style="text-align:center;letter-spacing:.3em;text-transform:uppercase" value="${esc(code)}"><button class="btn on big" id="cg">Connect</button>${err ? `<p class="err">${esc(err)}</p>` : ''}`;
+  $('cg').onclick = () => { code = $('ci').value.toUpperCase().replace(/[^A-Z]/g, ''); if (code.length === 4) start(); else askCode('Codes are 4 letters.'); };
+}
+function start() {
+  if (!db) { main.innerHTML = '<h2>Not set up yet</h2><p class="dim">The live connection (Firebase) isn\'t configured yet. Until then, run the Series from the TV.</p>'; return; }
+  history.replaceState(null, '', '?g=' + code);
+  R().child('host').on('value', s => { host = s.val() || {}; render(); });
+  R().child('live').on('value', s => { if (!s.exists()) { askCode('No series with that code is running. Check the TV.'); return; } live = s.val() || {}; render(); }, () => askCode('Couldn\'t reach the game.'));
+}
+if (code.length === 4) start(); else askCode();
+}
+</script>
+</body>
+</html>

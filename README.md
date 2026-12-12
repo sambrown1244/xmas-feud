@@ -15,3 +15,14 @@ the whole time: tap **Next** right after each answer, **Pass** to come back to o
 20 seconds, player 2 gets 25, and a repeated answer buzzes. Afterwards your phone lists what it heard
 (fix any mic mistakes there), then **Show answer** and **Show points** reveal each one on the TV.
 
+
+## The Series (series.html)
+
+Head-to-head night between two teams, one point per game. Open `series.html` on the TV.
+Name the teams at the top, type each game's matchup, hit **Play**, and tap the winner.
+Built in: Jeopardy, Immaculate Grid (tic-tac-toe style, host judges), Name That Tune.
+Fast Money opens the Feud board in head-to-head mode (no duplicate rule, same clock).
+Link games (Krillion, Kabloom) open in a new tab. Edit tab: games, Jeopardy clues, grid, songs.
+
+- Players buzz with `buzz.html` (Phones tab QR), or on the keyboard: **A** left, **L** right.
+- Host runs it from `shost.html` on a phone: sees answers and song titles, judges, gives points.
