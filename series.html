@@ -6,7 +6,7 @@
 <title>The Series</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=8">
 <style>
 /* Same studio look as the Feud board: studio blue, marquee gold, team red vs team green. */
 :root{--ta:#d7263d;--tb:#1f9d55}
@@ -97,6 +97,24 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 @keyframes bob{50%{transform:translateY(-12px) rotate(-6deg)}}
 
 /* join */
+.fmw{display:grid;grid-template-columns:1fr auto;gap:18px;align-items:start}
+.fmb{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.fmc{display:flex;flex-direction:column;gap:8px}
+.fmc h3{margin:0 0 4px;display:flex;justify-content:space-between;align-items:center;font-family:"Barlow Condensed";font-weight:800;font-size:clamp(22px,2.6vw,36px);border-radius:12px;padding:6px 14px}
+.fmc.a h3{background:linear-gradient(180deg,#8e1526,#4a0a14);border:3px solid var(--ta)}.fmc.b h3{background:linear-gradient(180deg,#147a43,#0a3d21);border:3px solid var(--tb)}
+.fmc h3 span:last-child{font-family:"Anton";font-weight:400;color:var(--gold)}
+.fr{display:grid;grid-template-columns:1fr 84px;gap:6px}
+.fr button{min-height:clamp(52px,8vh,76px);border-radius:10px;border:2px solid #4d74ff;background:linear-gradient(180deg,#1a3cc4,#0a1f80);font-family:"Barlow Condensed";font-weight:800;font-size:clamp(20px,2.4vw,34px);text-transform:uppercase;padding:0 12px;text-align:left}
+.fr button.hid{color:transparent;background:linear-gradient(180deg,#0f2a8c,#071657)}
+.fr b{display:grid;place-items:center;border-radius:10px;background:#071657;border:2px solid #4d74ff;font-family:"Anton";font-weight:400;font-size:clamp(24px,3vw,40px);color:var(--gold)}
+.fmtot{text-align:center;font-family:"Anton";font-size:clamp(26px,3vw,40px);margin-top:12px}
+.qrside{background:rgba(11,31,82,.85);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center;max-width:220px}
+.qrside p{margin:6px 0 0;color:var(--dim);font-size:14px}
+.fclock{font-family:"Anton";font-size:clamp(34px,4vw,56px);color:var(--gold)}
+.fclock.low{color:var(--red)}
+.pq{display:flex;align-items:center;gap:10px}
+.pq img{background:#fff;padding:5px;border-radius:8px;width:clamp(70px,7vw,96px);height:auto}
+.pq small{font-size:12px;color:var(--dim);display:block;max-width:70px;line-height:1.1}
 .join{display:flex;gap:30px;align-items:center;flex-wrap:wrap;background:rgba(11,31,82,.85);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:18px}
 .join #sqr{background:#fff;padding:8px;border-radius:10px;line-height:0}
 .join .cd{font-family:"Anton";font-size:56px;color:var(--gold);letter-spacing:.08em;line-height:1}
@@ -118,13 +136,13 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
   <div class="brand">The Series<small id="sub">Head-to-head. One point a game.</small></div>
   <nav class="tabs">
     <button class="btn" id="tSeries">Series</button>
-    <button class="btn" id="tJoin">Phones</button>
+    <button class="btn" id="tHost">📱 Host phone</button>
     <button class="btn" id="tEdit">Edit</button>
-    <a class="btn" href="index.html">Feud board</a>
     <button class="btn" id="fsBtn">Full screen</button>
   </nav>
 </header>
 
+<div id="hostPop" hidden style="position:fixed;right:max(3vw,14px);top:70px;z-index:20;background:#0b1f52;border:2px solid var(--gold);border-radius:16px;padding:14px;display:flex;gap:14px;align-items:center;box-shadow:0 20px 60px rgba(0,0,0,.6)"><div id="hostQr"></div><div style="max-width:220px"><b>Host phone</b><p class="dim" style="margin:4px 0">Scan to run the Series from your phone: answers, judging and points.</p></div></div>
 <section id="vSeries">
   <div class="score">
     <div class="team a"><input id="nA" maxlength="24" aria-label="Team 1 name" placeholder="Team 1"><div class="n" id="sA">0</div></div>
@@ -143,11 +161,7 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
   <div id="gEnd"></div>
 </section>
 
-<section id="vJoin" hidden>
-  <div class="join"><div id="sqr"></div><div><div class="dim">Players: scan for a buzzer, or go to</div><a id="jLink" target="_blank" rel="noopener"></a><div class="dim" style="margin-top:8px">Code</div><div class="cd" id="jCode"></div></div></div>
-  <div class="join"><div><b>Host phone</b><div class="dim">Shows the answers and runs the games from the couch:</div><a id="hLink" target="_blank" rel="noopener"></a></div></div>
-  <p class="dim" id="noFb">Phones need the live connection (Firebase), which isn't set up yet. Until then, the two players buzz on the keyboard: <kbd>A</kbd> for the left side and <kbd>L</kbd> for the right.</p>
-</section>
+
 
 <section id="vEdit" hidden>
   <div class="ecard"><h3>Games</h3><p class="dim" style="margin:0">One point per game. Built-in games run on this screen; link games open in a new tab, then you tap the winner.</p><div id="eGames"></div><div class="row" style="display:flex;gap:8px"><button class="btn on" id="addG">+ Add game</button><button class="btn" id="resetSeries">Reset results</button></div></div>
@@ -161,9 +175,9 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=6"></script>
-<script src="common.js?v=6"></script>
-<script src="teams.js?v=6"></script>
-<script src="series.js?v=6"></script>
+<script src="config.js?v=8"></script>
+<script src="common.js?v=8"></script>
+<script src="teams.js?v=8"></script>
+<script src="series.js?v=8"></script>
 </body>
 </html>

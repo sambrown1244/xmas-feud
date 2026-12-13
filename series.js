@@ -1,6 +1,6 @@
 /* The Series: a head-to-head night of games between two teams, one point per game.
    This file runs the TV. Built-in games (Jeopardy, Immaculate Grid, Name That Tune) play here;
-   Fast Money runs on the Feud board; link games (Krillion, Kabloom) open in a new tab.
+   Fast Money is head to head here (the host runs it from remote.html); link games (Krillion, Kabloom) open in a new tab.
    The host can drive everything from shost.html; players buzz from buzz.html or the keyboard. */
 {
 const KEY = 'xmas-series-v1';
@@ -128,7 +128,7 @@ const T0 = ['All I Want for Christmas Is You - Mariah Carey', 'Last Christmas - 
 const G0 = [
   { t: 'Fast Money', type: 'fm' }, { t: 'Jeopardy', type: 'jeop' }, { t: 'Krillion', type: 'link', url: 'https://krillion.io' },
   { t: 'Kabloom', type: 'link', url: 'https://kabloom.io' }, { t: 'Immaculate Grid', type: 'grid' }, { t: 'Name That Tune', type: 'tune' }];
-const TYPES = { fm: 'Fast Money (Feud board)', jeop: 'Jeopardy', grid: 'Immaculate Grid', tune: 'Name That Tune', link: 'Link to a website', other: 'Played offline' };
+const TYPES = { fm: 'Fast Money', jeop: 'Jeopardy', grid: 'Immaculate Grid', tune: 'Name That Tune', link: 'Link to a website', other: 'Played offline' };
 
 /* ---------- state ---------- */
 let S;
@@ -159,6 +159,7 @@ const runOf = (type) => { const g = game(); if (!g) return {}; const k = g.id; i
 function fresh(type) {
   if (type === 'jeop') return { type, cats: pickBoard(), used: {}, p: [0, 0], clue: null, show: false };
   if (type === 'grid') return Object.assign({ type, cells: Array(9).fill(null), turn: 0, sel: -1, names: [], last: '', chk: null }, pickGrid());
+  if (type === 'fm') return { type, qs: fmPickQs(), res: [null, null], cur: null };
   if (type === 'tune') { S.tuneLast = (S.tunePlayed && S.tunePlayed.length) ? S.tunePlayed : (S.tuneLast || []); S.tunePlayed = []; return { type, i: 0, p: [0, 0], rev: false, order: tuneOrder(songs()) }; }
   return { type };
 }
@@ -217,6 +218,7 @@ function pushLive() {
   if (g && g.type === 'tune') { const r = runOf('tune'), sg = curSong(r); pub.tune = { i: r.i, n: songs().length, p: r.p, rev: !!r.rev, to: +S.tune.to || 5 }; if (sg) { host.t = sg.t; host.ar = sg.a; if (r.rev) Object.assign(pub.tune, { t: sg.t, ar: sg.a }); } }
   if (g && g.type === 'grid') { const r = gridBoard(runOf('grid')); pub.grid = { sport: r.sport || '', rows: r.rows.map(x => x.n), cols: r.cols.map(x => x.n), cells: r.cells.map(c => c || false), turn: r.turn, sel: r.sel, names: r.names, last: r.last || '', chk: r.chk ? { n: r.chk.n, st: r.chk.st, title: r.chk.title || '', pts: r.chk.pts || 0, r: !!r.chk.r, c: !!r.chk.c } : false }; }
   R().child('live').set(pub).catch(e => console.error(e));
+  db.ref('games/' + S.code).child('live').set(fmLive()).catch(() => {});
   R().child('host').set(host).catch(() => {});
 }
 const sync = () => { save(); paint(); pushLive(); };
@@ -225,10 +227,9 @@ const sync = () => { save(); paint(); pushLive(); };
 let view = 'series';
 function show(v) {
   view = v;
-  ['series', 'game', 'join', 'edit'].forEach(x => $('v' + x[0].toUpperCase() + x.slice(1)).hidden = x !== v);
-  [['tSeries', 'series'], ['tJoin', 'join'], ['tEdit', 'edit']].forEach(([b, x]) => $(b).classList.toggle('on', x === v));
+  ['series', 'game', 'edit'].forEach(x => $('v' + x[0].toUpperCase() + x.slice(1)).hidden = x !== v);
+  [['tSeries', 'series'], ['tEdit', 'edit']].forEach(([b, x]) => $(b).classList.toggle('on', x === v));
   if (v === 'edit') renderEdit();
-  if (v === 'join') renderJoin();
   paint(); pushLive();
 }
 function paint() {
@@ -249,7 +250,7 @@ function renderSeries() {
   if (inSeriesInput()) return;   // don't rebuild while someone is typing a name
   $('games').innerHTML = S.games.map((g, i) => {
     const w = g.w === 0 ? `<span class="w" style="background:var(--ta)">${esc(tA())} ✓</span>` : g.w === 1 ? `<span class="w" style="background:var(--tb)">${esc(tB())} ✓</span>` : '';
-    const play = g.type === 'link' ? `Open ${esc(hostOf(g.url))} ↗` : g.type === 'fm' ? 'Open Fast Money' : g.type === 'other' ? 'Set as current' : 'Play';
+    const play = g.type === 'link' ? `Open ${esc(hostOf(g.url))} ↗` :  g.type === 'other' ? 'Set as current' : 'Play';
     return `<div class="g${i === S.cur ? ' cur' : ''}${g.w === 0 ? ' wa' : g.w === 1 ? ' wb' : ''}">
       <h3><i>${i + 1}</i>${esc(g.t)}${w}</h3>
       <div class="mu"><input class="in a" data-pg="${i}" data-s="a" maxlength="20" placeholder="${esc(tA())} player" value="${esc(g.pa || '')}"><span>vs</span><input class="in b" data-pg="${i}" data-s="b" maxlength="20" placeholder="${esc(tB())} player" value="${esc(g.pb || '')}"></div>
@@ -270,7 +271,6 @@ function play(i) {
   const g = S.games[i]; if (!g) return;
   S.cur = i; buzzReset(); save();
   if (g.type === 'link') { window.open(g.url, '_blank', 'noopener'); sync(); return; }
-  if (g.type === 'fm') { location.href = 'index.html?h2h=1#fm'; return; }
   if (g.type === 'other') { sync(); return; }
   show('game');
 }
@@ -293,10 +293,24 @@ function renderGame() {
   if (g.type === 'jeop') renderJeop();
   else if (g.type === 'grid') renderGrid();
   else if (g.type === 'tune') renderTune();
+  else if (g.type === 'fm') renderFM();
 }
+/* a QR code as an image, drawn once per link and reused */
+const qrCache = {};
+function qrImg(url, size) {
+  if (!(url in qrCache)) {
+    const d = document.createElement('div');
+    try { new QRCode(d, { text: url, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M }); const c = d.querySelector('canvas'); qrCache[url] = c ? c.toDataURL() : ((d.querySelector('img') || {}).src || ''); } catch (e) { qrCache[url] = ''; }
+  }
+  return qrCache[url] ? `<img src="${qrCache[url]}" width="${size}" height="${size}" alt="QR code" style="background:#fff;padding:6px;border-radius:10px">` : '';
+}
+const buzzUrl = s => new URL('buzz.html?g=' + S.code + '&s=' + s, location.href).href;
 function pods(pts, opts = {}) {
+  const qr = opts.keys !== false && db;   // buzzer games get a scan-to-buzz code on each podium
   $('pods').innerHTML = [0, 1].map(s => `<div class="pod ${s ? 'b' : 'a'}${B.who === s || opts.turn === s ? ' hot' : ''}${B.locked[s] ? ' out' : ''}">
-    <div class="nm">${esc(pn(s))}<small>${esc(tn(s))}${opts.keys === false ? '' : ` · buzz <kbd>${s ? 'L' : 'A'}</kbd>`}</small></div>${pts ? `<div class="pt">${pts[s]}</div>` : ''}</div>`).join('');
+    ${qr && !s ? `<div class="pq">${qrImg(buzzUrl(s), 90)}<small>Scan to buzz</small></div>` : ''}
+    <div class="nm"${s ? ' style="text-align:right;margin-left:auto"' : ''}>${esc(pn(s))}<small>${esc(tn(s))}${opts.keys === false ? '' : ` · or press <kbd>${s ? 'L' : 'A'}</kbd>`}</small></div>${pts ? `<div class="pt">${pts[s]}</div>` : ''}
+    ${qr && s ? `<div class="pq"><small style="text-align:right">Scan to buzz</small>${qrImg(buzzUrl(s), 90)}</div>` : ''}</div>`).join('');
 }
 function endBar(msg, lead) {
   const g = game();
@@ -532,16 +546,6 @@ function attachCmds() {
   });
 }
 
-/* ---------- phones screen ---------- */
-let qrFor = '';
-function renderJoin() {
-  const u = new URL('buzz.html?g=' + S.code, location.href).href, h = new URL('shost.html?g=' + S.code, location.href).href;
-  $('jLink').textContent = u.replace(/^https?:\/\//, ''); $('jLink').href = u;
-  $('hLink').textContent = h.replace(/^https?:\/\//, ''); $('hLink').href = h;
-  $('jCode').textContent = S.code; $('noFb').hidden = !!db;
-  if (qrFor !== u) { qrFor = u; $('sqr').innerHTML = ''; try { new QRCode($('sqr'), { text: u, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M }); } catch (e) { $('sqr').textContent = 'QR unavailable'; } }
-}
-
 /* ---------- edit ---------- */
 function renderEdit() {
   $('eGames').innerHTML = S.games.map((g, i) => `<div class="erow"><b style="font-family:Anton;color:var(--dim);text-align:center">${i + 1}</b>
@@ -577,6 +581,129 @@ $('vEdit').addEventListener('click', e => {
   if (b.id === 'resetSeries') { if (b.dataset.armed) { S.games.forEach(g => { g.w = -1; g.pa = ''; g.pb = ''; }); S.run = {}; S.cur = -1; save(); b.textContent = 'Results cleared'; delete b.dataset.armed; } else { b.dataset.armed = 1; b.textContent = 'Tap again: clears every result and matchup'; setTimeout(() => { b.textContent = 'Reset results'; delete b.dataset.armed; }, 3000); } }
 });
 
+/* ---------- Fast Money, head to head ----------
+   Each player answers the same 5 questions (20 seconds each, no duplicate rule); higher total wins the point.
+   The host runs it from remote.html, which talks to this page over games/<code>/live, /cmd and /fma
+   (the same protocol the old Feud board used). Questions come from the Fast Money pool. */
+const FKEY = 'xmas-feud-host-v2';
+const top8 = r => (r.a || []).filter(x => x.t && String(x.t).trim()).sort((a, b) => b.p - a.p).slice(0, 8);
+function fmPoolAll() {
+  let rounds = null;
+  try { const F = JSON.parse(localStorage.getItem(FKEY)); if (F && Array.isArray(F.rounds)) rounds = F.rounds; } catch (e) {}
+  const pool = (rounds || FEUD.SAMPLE).filter(r => r.fm);
+  (FEUD.FM_POOL || []).forEach(r => { if (!pool.some(x => x.q === r.q)) pool.push(r); });
+  return pool.filter(r => String(r.q || '').trim() && top8(r).length);
+}
+function fmPickQs() {
+  const pool = fmPoolAll(), last = new Set(S.fmLast || []);
+  const pick = shuf(pool.filter(r => !last.has(r.q))).concat(shuf(pool.filter(r => last.has(r.q)))).slice(0, 5);
+  S.fmLast = pick.map(r => r.q);
+  return structuredClone(pick.map(r => ({ q: r.q, a: top8(r) })));
+}
+const fmGame = () => S.games.find(g => g.type === 'fm') || null;
+const fmRun = () => { const g = fmGame(); if (!g) return null; if (!S.run[g.id] || S.run[g.id].type !== 'fm') S.run[g.id] = fresh('fm'); return S.run[g.id]; };
+const fmTot = res => res ? res.pts.reduce((t, p, i) => t + (res.rev[i] ? +p || 0 : 0), 0) : 0;
+const fmFull = res => res ? res.pts.reduce((t, p) => t + (+p || 0), 0) : 0;
+let fmaRef = null, fmLastSec = null;
+function fmDetach() { if (fmaRef) fmaRef.off(); fmaRef = null; }
+function fmAttach(r) {
+  fmDetach(); if (!db || !r.cur) return;
+  const k = r.cur.k, run = r.cur.run;
+  fmaRef = db.ref('games/' + S.code).child('fma/' + run);
+  fmaRef.on('value', s => {
+    const v = s.val() || {}, res = r.res[k]; if (!res || fmRun() !== r) return;
+    r.qs.forEach((q, i) => {
+      const t = v[i]; if (t == null) return;
+      res.answers[i] = String(t);
+      const m = String(t).trim() ? FEUD.match(String(t), q.a) : { i: -1 };
+      res.m[i] = m.i >= 0 ? q.a[m.i].t : ''; res.pts[i] = m.i >= 0 ? +q.a[m.i].p || 0 : 0;
+    });
+    if (r.cur && r.cur.run === run && r.cur.phase === 'run' && r.qs.every((_, i) => v[i] != null)) fmEnd();
+    else sync();
+  });
+}
+function fmResume() { const r = fmGame() && S.run[fmGame().id]; if (r && r.type === 'fm' && r.cur) fmAttach(r); pushLive(); }
+function fmStart(k, name) {
+  const g = fmGame(); if (!g) return;
+  if (game() !== g) { S.cur = S.games.indexOf(g); show('game'); }
+  const r = fmRun();
+  const nm = String(name || '').trim() || pn(k);
+  r.res[k] = { name: nm.slice(0, 24), answers: [], pts: [], m: [], revA: [], rev: [], dup: [] };
+  r.cur = { k, run: Date.now().toString(36), phase: 'ready', secs: +S.fmSec || 20, deadline: 0 };
+  fmAttach(r); sync();
+}
+function fmGo() { const r = fmRun(); if (!r || !r.cur || r.cur.phase !== 'ready') return; r.cur.phase = 'run'; r.cur.deadline = FEUD.now() + r.cur.secs * 1000; tone(660, .15, 'square', .2); tone(990, .3, 'square', .2, .15); sync(); }
+function fmEnd() { const r = fmRun(); if (!r || !r.cur || r.cur.phase === 'done') return; r.cur.phase = 'done'; tone(523, .6, 'triangle', .3); sync(); }
+function fmReveal(k, i, what) {
+  const r = fmRun(), res = r && r.res[k]; if (!res || res.answers[i] == null) return;
+  if (what === 'a') { if (res.revA[i] || res.rev[i]) return; res.revA[i] = true; tone(420, .12, 'triangle', .2); }
+  else { if (res.rev[i]) return; res.revA[i] = true; res.rev[i] = true; (+res.pts[i] > 0 ? ding : buzzSnd)(); }
+  sync();
+}
+setInterval(() => {
+  const r = fmGame() && S.run[fmGame().id];
+  if (!r || r.type !== 'fm' || !r.cur || r.cur.phase !== 'run') return;
+  const left = r.cur.deadline - FEUD.now();
+  if (left <= -800) return fmEnd();
+  const s = Math.max(0, Math.ceil(left / 1000));
+  if (s !== fmLastSec) { fmLastSec = s; if (s <= 5 && s > 0) tone(1200, .05, 'square', .08); const el = $('fclock'); if (el) { el.textContent = s; el.classList.toggle('low', s <= 5); } }
+}, 200);
+function fmPub(res) {
+  if (!res) return false;
+  const f = (a, d) => [0, 1, 2, 3, 4].map(i => a && a[i] != null ? a[i] : d);
+  return { name: res.name || '', has: [0, 1, 2, 3, 4].map(i => res.answers[i] != null), a: f(res.answers, ''), pts: f(res.pts, 0).map(x => +x || 0), m: f(res.m, ''), dup: [false, false, false, false, false], revA: f(res.revA, false), rev: f(res.rev, false) };
+}
+/* what remote.html reads */
+function fmLive() {
+  const r = fmGame() && S.run[fmGame().id];
+  const ok = r && r.type === 'fm';
+  return { code: S.code, fmNames: [pnOf(fmGame(), 0), pnOf(fmGame(), 1)],
+    fm: ok && r.cur ? { k: r.cur.k, name: r.res[r.cur.k] ? r.res[r.cur.k].name : '', run: r.cur.run, qs: r.qs.map(q => q.q), secs: r.cur.secs, host: true, h2h: true, deadline: r.cur.deadline, phase: r.cur.phase } : null,
+    fmRes: ok ? r.res.map(fmPub) : [false, false] };
+}
+function pnOf(g, s) { const p = g && (s ? g.pb : g.pa); return (p && p.trim()) || tn(s); }
+function renderFM() {
+  const r = runOf('fm'), cur = r.cur, hide0 = cur && cur.k === 1 && cur.phase !== 'done';
+  $('gKeys').innerHTML = 'Click an answer to show it, again for its points';
+  const col = k => {
+    const res = r.res[k], h = k === 0 && hide0;
+    return `<div class="fmc ${k ? 'b' : 'a'}"><h3><span>${esc(res ? res.name : pn(k))}</span><span>${res && !h ? fmTot(res) : ''}</span></h3>${[0, 1, 2, 3, 4].map(i => {
+      const t = res && res.answers[i], sa = res && (res.revA[i] || res.rev[i]) && !h, sp = res && res.rev[i] && !h;
+      return `<div class="fr"><button class="${sa ? '' : 'hid'}" data-fk="${k}" data-fi="${i}">${esc(t || '—')}</button><b>${sp ? (+res.pts[i] || 0) : ''}</b></div>`;
+    }).join('')}</div>`;
+  };
+  const left = cur && cur.phase === 'run' ? Math.max(0, Math.ceil((cur.deadline - FEUD.now()) / 1000)) : cur && cur.phase === 'ready' ? cur.secs : null;
+  const who = cur && r.res[cur.k] ? r.res[cur.k].name : '';
+  const st = !db ? 'Fast Money needs the live connection.' : !cur ? 'Scan the code with your phone to run Fast Money. Your phone listens to the answers.'
+    : cur.phase === 'ready' ? `<b style="color:var(--gold)">${esc(who)}</b>&nbsp;is up. The clock starts from your phone.`
+    : cur.phase === 'run' ? `<b style="color:var(--gold)">${esc(who)}</b>&nbsp;is on the clock… ${r.res[cur.k].answers.filter(x => x != null).length}/${r.qs.length} in`
+    : r.res[0] && r.res[1] ? 'Both players are done. Reveal the answers from your phone.' : 'Player 1 is done. Send them out of earshot and set up player 2.';
+  $('gBody').innerHTML = `<div class="fmw"><div><div class="fmb">${col(0)}${col(1)}</div>
+    <div class="status" style="margin-top:12px"><span class="sp">${st}</span>${left != null ? `<span class="fclock${left <= 5 ? ' low' : ''}" id="fclock">${left}</span>` : ''}</div></div>
+    ${db ? `<div class="qrside">${qrImg(new URL('remote.html?g=' + S.code, location.href).href, 170)}<p><b style="color:var(--ink)">Host:</b> scan to run Fast Money from your phone</p></div>` : ''}</div>`;
+  $('pods').innerHTML = '';
+  const a = fmTot(r.res[0]), b = fmTot(r.res[1]);
+  const allUp = [0, 1].every(k => r.res[k] && r.qs.every((_, i) => r.res[k].rev[i] || r.res[k].answers[i] == null));
+  if (r.res[0] && r.res[1] && cur && cur.phase === 'done' && allUp) endBar(a === b ? `Tied ${a}-${b}!` : `${(a > b ? r.res[0] : r.res[1]).name} wins Fast Money, ${Math.max(a, b)}-${Math.min(a, b)}`, a === b ? -1 : a > b ? 0 : 1);
+  else $('gEnd').innerHTML = '';
+}
+$('gBody').addEventListener('click', e => { const b = e.target.closest('[data-fk]'); if (!b) return; const r = runOf('fm'), res = r.res[+b.dataset.fk], i = +b.dataset.fi; if (!res || res.answers[i] == null || (r.cur && r.cur.k === 1 && r.cur.phase !== 'done' && +b.dataset.fk === 0)) return; fmReveal(+b.dataset.fk, i, res.revA[i] ? 'p' : 'a'); });
+/* the host phone's Fast Money commands */
+function attachFmCmds() {
+  if (!db) return;
+  db.ref('games/' + S.code).child('cmd').on('child_added', s => {
+    const c = s.val() || {}; s.ref.remove();
+    if (!c.at || FEUD.now() - c.at > 30000) return;
+    if (c.type === 'fmStart') fmStart(c.k === 1 ? 1 : 0, c.name);
+    else if (c.type === 'fmGo') fmGo();
+    else if (c.type === 'fmStop') fmEnd();
+    else if (c.type === 'show') fmReveal(c.k, c.i, 'a');
+    else if (c.type === 'score') fmReveal(c.k, c.i, 'p');
+    else if (c.type === 'clear') { const g = fmGame(); if (g) { fmDetach(); S.run[g.id] = fresh('fm'); sync(); } }
+    else if (c.type === 'view') { const g = fmGame(); if (g) { S.cur = S.games.indexOf(g); show('game'); } }
+  });
+}
+
 /* ---------- resets ---------- */
 /* two taps to confirm, so a stray tap can't wipe anything */
 function armed(b, label, warn) {
@@ -589,14 +716,14 @@ function armed(b, label, warn) {
 function resetAll() {
   buzzReset(); clipStop();
   S.games.forEach(g => { g.w = -1; g.pa = ''; g.pb = ''; });
-  S.run = {}; S.cur = -1;
+  fmDetach(); S.run = {}; S.cur = -1;
   try { const F = JSON.parse(localStorage.getItem('xmas-feud-host-v2')); if (F) { F.fm = [null, null]; F.fmSet = null; localStorage.setItem('xmas-feud-host-v2', JSON.stringify(F)); } } catch (e) {}
   save(); show('series'); tone(440, .3, 'triangle', .2);
 }
 /* just the game on screen: fresh board, scores to zero, its point taken back */
 function gameReset() {
-  const g = game(); if (!g || !['jeop', 'grid', 'tune'].includes(g.type)) return;
-  buzzReset(); clipStop();
+  const g = game(); if (!g || !['jeop', 'grid', 'tune', 'fm'].includes(g.type)) return;
+  buzzReset(); clipStop(); if (g.type === 'fm') fmDetach();
   S.run[g.id] = fresh(g.type); g.w = -1;
   sync(); if (g.type === 'tune') loadClip();
 }
@@ -605,10 +732,12 @@ $('gReset').onclick = e => { if (armed(e.currentTarget, 'Restart game', 'Tap aga
 
 /* ---------- wiring ---------- */
 $('tSeries').onclick = () => { buzzReset(); clipStop(); show('series'); };
-$('tJoin').onclick = () => show('join');
+$('tHost').onclick = () => { const p = $('hostPop'); p.hidden = !p.hidden; if (!p.hidden) p.querySelector('#hostQr').innerHTML = db ? qrImg(new URL('shost.html?g=' + S.code, location.href).href, 160) : '<p class="dim">Needs the live connection.</p>'; };
+document.addEventListener('pointerdown', e => { const p = $('hostPop'); if (!p.hidden && !p.contains(e.target) && e.target.id !== 'tHost') p.hidden = true; });
 $('tEdit').onclick = () => show('edit');
 $('fsBtn').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
-attachCmds();
+attachCmds(); attachFmCmds();
 const g0 = game();
-show(g0 && ['jeop', 'grid', 'tune'].includes(g0.type) && location.hash === '#game' ? 'game' : 'series');
+show(g0 && ['jeop', 'grid', 'tune', 'fm'].includes(g0.type) && location.hash === '#game' ? 'game' : 'series');
+fmResume();
 }

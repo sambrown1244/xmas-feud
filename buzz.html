@@ -7,7 +7,7 @@
 <title>Series Buzzer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=8">
 <style>
 :root{--ta:#d7263d;--tb:#1f9d55}
 body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;touch-action:manipulation}
@@ -21,12 +21,14 @@ p{margin:0;color:var(--dim);font-size:18px}
 .side button{min-height:90px;border-radius:16px;border:0;font-family:"Barlow Condensed";font-weight:800;font-size:28px;line-height:1.1}
 .side button small{display:block;font-size:16px;opacity:.85}
 .side .a{background:var(--ta)}.side .b{background:var(--tb)}
-.buzz{width:min(80vw,340px);aspect-ratio:1;border-radius:50%;border:0;font-family:"Anton";font-size:64px;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.3);transition:transform .06s}
+.buzz{width:min(86vw,420px);aspect-ratio:1;border-radius:50%;border:0;font-family:"Anton";font-size:clamp(44px,14vw,72px);line-height:1;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.3);transition:transform .06s}
 .buzz.a{background:radial-gradient(circle at 35% 30%,#ff6b7e,var(--ta) 45%,#8e0f22);box-shadow:0 14px 0 #5e0715,0 24px 50px rgba(215,38,61,.55)}
 .buzz.b{background:radial-gradient(circle at 35% 30%,#6ee7a0,var(--tb) 45%,#0b5a30);box-shadow:0 14px 0 #073b1f,0 24px 50px rgba(31,157,85,.55)}
 .buzz:active,.buzz.hit{transform:translateY(10px)}
 .buzz:disabled{filter:grayscale(.9) brightness(.5)}
-.who{font-family:"Barlow Condensed";font-weight:800;font-size:26px}
+.buzz.lit:disabled{filter:none;animation:glow .8s ease-in-out infinite alternate}
+@keyframes glow{to{filter:brightness(1.25)}}
+.who{font-family:"Barlow Condensed";font-weight:800;font-size:34px}
 .sw{background:none;border:0;color:var(--dim);text-decoration:underline;font-size:15px;padding:10px}
 input{width:100%;font-size:24px;padding:14px;border-radius:14px;border:2px solid var(--gold);background:#06122e;text-align:center;letter-spacing:.3em;text-transform:uppercase;-webkit-user-select:text;user-select:text}
 .err{color:#ff8a98}
@@ -37,8 +39,8 @@ input{width:100%;font-size:24px;padding:14px;border-radius:14px;border:2px solid
 <main id="main"><p>Loading…</p></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="config.js?v=6"></script>
-<script src="common.js?v=6"></script>
+<script src="config.js?v=8"></script>
+<script src="common.js?v=8"></script>
 <script>
 {
 const $ = id => document.getElementById(id), esc = FEUD.esc, main = $('main');
@@ -55,24 +57,27 @@ function askCode(err) {
   main.innerHTML = `<h2>Join the Series</h2><p>Type the 4-letter code on the TV.</p><input id="ci" maxlength="4" autocapitalize="characters" autocomplete="off" value="${esc(code)}"><button class="btn on" id="cg" style="width:100%;min-height:56px;font-size:20px">Next</button>${err ? `<p class="err">${esc(err)}</p>` : ''}`;
   $('cg').onclick = () => { code = $('ci').value.toUpperCase().replace(/[^A-Z]/g, ''); if (code.length === 4) start(); else askCode('Codes are 4 letters.'); };
 }
+/* One big button. The TV's QR codes already say which player this phone is (?s=0 or ?s=1). */
 function render() {
-  const L = live, g = L.game;
+  const L = live, g = L.game, bz = L.bz || {};
   $('sc').innerHTML = `<span style="color:#ff8a98">${+L.sA || 0}</span> – <span style="color:#6ee7a0">${+L.sB || 0}</span>`;
   if (side == null) {
-    return set('pick:' + L.nA + L.nB + (g ? g.pa + g.pb : ''), `<h2>Which side are you?</h2><p>Pick your team for this game.</p><div class="side">
-      <button class="a" data-s="0">${esc(L.nA || 'Team 1')}${g ? `<small>${esc(g.pa)}</small>` : ''}</button>
-      <button class="b" data-s="1">${esc(L.nB || 'Team 2')}${g ? `<small>${esc(g.pb)}</small>` : ''}</button></div>`);
+    return set('pick:' + L.nA + L.nB + (g ? g.pa + g.pb : ''), `<h2>Who are you?</h2><div class="side">
+      <button class="a" data-s="0">${esc(g ? g.pa : L.nA || 'Team 1')}</button><button class="b" data-s="1">${esc(g ? g.pb : L.nB || 'Team 2')}</button></div>`);
   }
-  const bz = L.bz || {}, me = side ? 'b' : 'a', other = 1 - side;
-  const name = g ? (side ? g.pb : g.pa) : (side ? L.nB : L.nA);
-  const head = `<div class="who">${esc(name || '')}</div><p>${esc(side ? L.nB : L.nA)}${g ? ' · ' + esc(g.t) : ''}</p>`;
-  const foot = `<button class="sw" id="sw">Switch side</button>`;
-  if (!g || L.view !== 'game' || !['jeop', 'tune'].includes(g.type)) return set('idle:' + side + name, `${head}<h2 style="margin-top:20px">Hang tight</h2><p>Your buzzer lights up during Jeopardy and Name That Tune.</p>${foot}`);
-  if (bz.who === side) return set('mine:' + bz.qid, `${head}<h2>You're in!</h2><p>Answer out loud.</p>${foot}`);
-  if (bz.who === other) return set('them:' + bz.qid, `${head}<h2>Too slow</h2><p>${esc(other ? g.pb : g.pa)} buzzed first.</p>${foot}`);
-  if (bz.locked && bz.locked[side]) return set('out:' + bz.qid, `${head}<h2>Locked out</h2><p>Wrong answer. Wait for the next one.</p>${foot}`);
-  const live1 = !!(bz.open && bz.qid), hit = !!bz.qid && sent === bz.qid;
-  if (set('bz:' + bz.qid + live1 + hit, `${head}<button class="buzz ${me}${hit ? ' hit' : ''}" id="bz"${live1 && !hit ? '' : ' disabled'}>${hit ? 'IN!' : 'BUZZ'}</button><p>${live1 ? (hit ? 'Buzzed…' : 'Go!') : 'Wait for the host to open the buzzers.'}</p>${foot}`) && live1 && !hit) {
+  const me = side ? 'b' : 'a', name = g ? (side ? g.pb : g.pa) : (side ? L.nB : L.nA);
+  const on = g && L.view === 'game' && ['jeop', 'tune'].includes(g.type);
+  let label = 'WAIT', sub = 'Your button lights up when it\'s time.', can = false;
+  if (on) {
+    if (bz.who === side) { label = 'YOU\'RE IN!'; sub = 'Answer out loud.'; }
+    else if (bz.who === 1 - side) { label = 'TOO SLOW'; sub = ''; }
+    else if (bz.locked && bz.locked[side]) { label = 'LOCKED'; sub = 'Wait for the next one.'; }
+    else if (bz.open && bz.qid && sent !== bz.qid) { label = 'BUZZ'; sub = ''; can = true; }
+    else if (bz.qid && sent === bz.qid) { label = 'IN!'; sub = ''; }
+    else sub = 'Get ready…';
+  }
+  if (set('b:' + [side, name, label, sub, can, bz.qid].join('|'), `<div class="who">${esc(name || '')}</div>
+    <button class="buzz ${me}${on && bz.who === side ? ' lit' : ''}" id="bz"${can ? '' : ' disabled'}>${label}</button><p>${sub}</p>`) && can) {
     $('bz').addEventListener('pointerdown', e => { e.preventDefault(); if (sent === bz.qid) return; sent = bz.qid; vib(60); R().child('buzz/' + bz.qid + '/' + me).set(FEUD.TS()); mode = ''; render(); }, { once: true });
   }
 }
@@ -83,8 +88,10 @@ main.addEventListener('click', e => {
 });
 function start() {
   if (!db) { main.innerHTML = '<h2>Not set up yet</h2><p>The live connection isn\'t configured. Tell the host.</p>'; return; }
-  history.replaceState(null, '', '?g=' + code);
-  const sv = store.get('series-side-' + code); side = sv == null ? null : +sv;
+  history.replaceState(null, '', '?g=' + code + (new URLSearchParams(location.search).get('s') != null ? '&s=' + new URLSearchParams(location.search).get('s') : ''));
+  const q = new URLSearchParams(location.search).get('s'), sv = q != null ? q : store.get('series-side-' + code);
+  side = sv === '0' || sv === 0 ? 0 : sv === '1' || sv === 1 ? 1 : null;
+  if (q != null) store.set('series-side-' + code, side);
   R().child('live').on('value', s => { if (!s.exists()) { askCode('No series with that code is running. Check the TV.'); return; } live = s.val() || {}; render(); }, () => askCode('Couldn\'t reach the game.'));
 }
 if (code.length === 4) start(); else askCode();
