@@ -7,7 +7,7 @@
 <title>Series Host</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <style>
 :root{--ta:#d7263d;--tb:#1f9d55}
 body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;touch-action:manipulation}
@@ -48,8 +48,8 @@ input.t{width:100%;font-size:18px;padding:10px 12px;border-radius:10px;border:2p
 <main id="main"><p class="dim">Loading…</p></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="config.js?v=5"></script>
-<script src="common.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="common.js?v=6"></script>
 <script>
 {
 /* Host remote for the Series: shows the answers, runs the games and gives out points.
@@ -74,7 +74,7 @@ function render() {
   const bz = L.bz || {};
   const bzTxt = bz.who === 0 || bz.who === 1 ? `🔔 <b>${esc(pl(bz.who))}</b> buzzed in` : bz.open ? 'Buzzers are open…' : bz.locked && bz.locked[0] && bz.locked[1] ? 'Both missed' : 'Buzzers closed';
   const pointBtns = `<div class="g2"><button class="btn ta" data-win="${L.cur}" data-s="0">Point: ${esc(nm(0))}</button><button class="btn tb" data-win="${L.cur}" data-s="1">Point: ${esc(nm(1))}</button></div>`;
-  const back = `<button class="btn" data-c="series">← Series scoreboard</button>`;
+  const back = `<button class="btn" data-c="series">← Series scoreboard</button><button class="btn red" data-arm="gameReset">Restart this game</button>`;
   let h = '';
   if (L.view === 'game' && g && g.type === 'jeop' && L.jeop) {
     const J = L.jeop, sc = `<p class="dim">${esc(g.pa)} <b style="color:var(--ink)">${J.p[0]}</b> · ${esc(g.pb)} <b style="color:var(--ink)">${J.p[1]}</b></p>`;
@@ -109,7 +109,7 @@ function render() {
     h = `<h2>Scoreboard</h2><p class="dim">First to ${+L.need || 4}. Tap Play to put a game on the TV, then give the point when it's done.</p>` + (L.games || []).map((x, i) => `<div class="card${i === L.cur ? ' cur' : ''}"><h3><i>${i + 1}</i>${esc(x.t)}${x.w === 0 ? ` <span style="color:#ff8a98">· ${esc(nm(0))} ✓</span>` : x.w === 1 ? ` <span style="color:#6ee7a0">· ${esc(nm(1))} ✓</span>` : ''}</h3>
       <div class="g2"><input class="t" data-pg="${i}" data-s="0" value="${esc(x.pa)}" placeholder="${esc(nm(0))} player"><input class="t" data-pg="${i}" data-s="1" value="${esc(x.pb)}" placeholder="${esc(nm(1))} player"></div>
       ${x.type === 'fm' ? `<a class="btn" href="remote.html?g=${esc(code)}">Open the Fast Money host ↗</a>` : x.type === 'link' ? '' : `<button class="btn on" data-play="${i}">Play on the TV</button>`}
-      <div class="g2"><button class="btn${x.w === 0 ? ' ta' : ''}" data-win="${i}" data-s="0">${esc(nm(0))} won</button><button class="btn${x.w === 1 ? ' tb' : ''}" data-win="${i}" data-s="1">${esc(nm(1))} won</button></div></div>`).join('');
+      <div class="g2"><button class="btn${x.w === 0 ? ' ta' : ''}" data-win="${i}" data-s="0">${esc(nm(0))} won</button><button class="btn${x.w === 1 ? ' tb' : ''}" data-win="${i}" data-s="1">${esc(nm(1))} won</button></div></div>`).join('') + `<button class="btn red" data-arm="resetAll" style="margin-top:8px">Reset all games</button>`;
   }
   main.innerHTML = h;
 }
@@ -117,6 +117,10 @@ main.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   vib(15);
   const d = b.dataset;
+  if (d.arm) {   // tap twice to confirm
+    if (!d.armed) { d.armed = 1; const t = b.textContent; b.textContent = 'Tap again to confirm'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = t; } }, 3000); return; }
+    cmd(d.arm); return;
+  }
   if (d.win != null) cmd('win', { g: +d.win, s: +d.s });
   else if (d.play != null) cmd('play', { g: +d.play });
   else if (d.jc != null) cmd('jclue', { c: +d.jc, r: +d.jr });

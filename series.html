@@ -6,7 +6,7 @@
 <title>The Series</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <style>
 /* Same studio look as the Feud board: studio blue, marquee gold, team red vs team green. */
 :root{--ta:#d7263d;--tb:#1f9d55}
@@ -133,10 +133,11 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
   </div>
   <div class="champ" id="champ" hidden></div>
   <div class="games" id="games"></div>
+  <div style="display:flex;justify-content:center;margin-top:22px"><button class="btn red" id="resetAll">Reset all games</button></div>
 </section>
 
 <section id="vGame" hidden>
-  <div class="gh"><button class="btn" id="backS">← Series</button><div class="title" id="gTitle"></div><span style="flex:1"></span><span class="dim" id="gKeys"></span></div>
+  <div class="gh"><button class="btn" id="backS">← Series</button><div class="title" id="gTitle"></div><span style="flex:1"></span><span class="dim" id="gKeys"></span><button class="btn red" id="gReset">Restart game</button></div>
   <div id="gBody"></div>
   <div class="pods" id="pods"></div>
   <div id="gEnd"></div>
@@ -160,9 +161,9 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=5"></script>
-<script src="common.js?v=5"></script>
-<script src="teams.js?v=5"></script>
-<script src="series.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="common.js?v=6"></script>
+<script src="teams.js?v=6"></script>
+<script src="series.js?v=6"></script>
 </body>
 </html>

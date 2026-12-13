@@ -517,6 +517,8 @@ function attachCmds() {
       case 'replay': tReplay(); break;
       case 'gcheck': gCheck(c.n); break;
       case 'gnew': gNew(); break;
+      case 'resetAll': resetAll(); break;
+      case 'gameReset': gameReset(); break;
       case 'jclue': jOpenClue(c.c, c.r); break;
       case 'ok': if (g && g.type === 'jeop') jOk(); else if (g && g.type === 'tune') tOk(); break;
       case 'no': if (g && g.type === 'jeop') jNo(); else if (g && g.type === 'tune') tNo(); break;
@@ -574,6 +576,32 @@ $('vEdit').addEventListener('click', e => {
   if (b.id === 'addG') { S.games.push({ id: uid(), t: 'Game ' + (S.games.length + 1), type: 'other', pa: '', pb: '', w: -1 }); save(); renderEdit(); }
   if (b.id === 'resetSeries') { if (b.dataset.armed) { S.games.forEach(g => { g.w = -1; g.pa = ''; g.pb = ''; }); S.run = {}; S.cur = -1; save(); b.textContent = 'Results cleared'; delete b.dataset.armed; } else { b.dataset.armed = 1; b.textContent = 'Tap again: clears every result and matchup'; setTimeout(() => { b.textContent = 'Reset results'; delete b.dataset.armed; }, 3000); } }
 });
+
+/* ---------- resets ---------- */
+/* two taps to confirm, so a stray tap can't wipe anything */
+function armed(b, label, warn) {
+  if (b.dataset.armed) { delete b.dataset.armed; b.textContent = label; return true; }
+  b.dataset.armed = 1; b.textContent = warn;
+  setTimeout(() => { if (b.isConnected && b.dataset.armed) { delete b.dataset.armed; b.textContent = label; } }, 3000);
+  return false;
+}
+/* every game back to the start: results, matchups, boards in progress and Fast Money. Team names stay. */
+function resetAll() {
+  buzzReset(); clipStop();
+  S.games.forEach(g => { g.w = -1; g.pa = ''; g.pb = ''; });
+  S.run = {}; S.cur = -1;
+  try { const F = JSON.parse(localStorage.getItem('xmas-feud-host-v2')); if (F) { F.fm = [null, null]; F.fmSet = null; localStorage.setItem('xmas-feud-host-v2', JSON.stringify(F)); } } catch (e) {}
+  save(); show('series'); tone(440, .3, 'triangle', .2);
+}
+/* just the game on screen: fresh board, scores to zero, its point taken back */
+function gameReset() {
+  const g = game(); if (!g || !['jeop', 'grid', 'tune'].includes(g.type)) return;
+  buzzReset(); clipStop();
+  S.run[g.id] = fresh(g.type); g.w = -1;
+  sync(); if (g.type === 'tune') loadClip();
+}
+$('resetAll').onclick = e => { if (armed(e.currentTarget, 'Reset all games', 'Tap again: wipes every result')) resetAll(); };
+$('gReset').onclick = e => { if (armed(e.currentTarget, 'Restart game', 'Tap again to restart')) gameReset(); };
 
 /* ---------- wiring ---------- */
 $('tSeries').onclick = () => { buzzReset(); clipStop(); show('series'); };
