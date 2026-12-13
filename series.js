@@ -158,8 +158,8 @@ const wins = s => S.games.filter(g => g.w === s).length;
 const runOf = (type) => { const g = game(); if (!g) return {}; const k = g.id; if (!S.run[k] || S.run[k].type !== type) S.run[k] = fresh(type); return S.run[k]; };
 function fresh(type) {
   if (type === 'jeop') return { type, cats: pickBoard(), used: {}, p: [0, 0], clue: null, show: false };
-  if (type === 'grid') return { type, cells: Array(9).fill(null), turn: 0, sel: -1, names: [], last: '' };
-  if (type === 'tune') return { type, i: 0, p: [0, 0], rev: false };
+  if (type === 'grid') return Object.assign({ type, cells: Array(9).fill(null), turn: 0, sel: -1, names: [], last: '', chk: null }, pickGrid());
+  if (type === 'tune') { S.tuneLast = (S.tunePlayed && S.tunePlayed.length) ? S.tunePlayed : (S.tuneLast || []); S.tunePlayed = []; return { type, i: 0, p: [0, 0], rev: false, order: tuneOrder(songs()) }; }
   return { type };
 }
 /* pick 5 categories for a new Jeopardy board, skipping last game's when the pool allows */
@@ -198,7 +198,7 @@ function buzzOpen() {
 function took(side, t) {
   if (!B.open || B.locked[side] || B.got.some(x => x.side === side)) return;
   B.got.push({ side, t }); B.got.sort((a, b) => a.t - b.t);
-  if (!pickT) pickT = setTimeout(() => { pickT = null; if (!B.open) return; const w = B.got.find(x => !B.locked[x.side]); if (w) { B.who = w.side; B.open = false; bzIn(); paint(); pushLive(); } }, 250);
+  if (!pickT) pickT = setTimeout(() => { pickT = null; if (!B.open) return; const w = B.got.find(x => !B.locked[x.side]); if (w) { B.who = w.side; B.open = false; clipStop(); bzIn(); paint(); pushLive(); } }, 250);
 }
 /* a wrong answer locks that player out and reopens for the other one */
 function buzzWrong() { if (B.who < 0) return 'none'; B.locked[B.who] = true; B.who = -1; if (B.locked[0] && B.locked[1]) { B.open = false; return 'both'; } buzzOpen(); return 'reopen'; }
@@ -214,8 +214,8 @@ function pushLive() {
   const host = { at: FEUD.now() };
   if (g && g.type === 'jeop') { const r = runOf('jeop'); pub.jeop = { p: r.p, used: Object.keys(r.used), clue: r.clue || false, show: !!r.show, cats: jcats().map(c => c.n) };
     if (r.clue) { const c = jcats()[r.clue.c].c[r.clue.r]; pub.jeop.q = c.q; host.a = c.a; if (r.show) pub.jeop.a = c.a; } }
-  if (g && g.type === 'tune') { const r = runOf('tune'), sg = songs()[r.i]; pub.tune = { i: r.i, n: songs().length, p: r.p, rev: !!r.rev, to: +S.tune.to || 5 }; if (sg) { host.t = sg.t; host.ar = sg.a; if (r.rev) Object.assign(pub.tune, { t: sg.t, ar: sg.a }); } }
-  if (g && g.type === 'grid') { const r = runOf('grid'); pub.grid = { rows: S.grid.rows, cols: S.grid.cols, cells: r.cells.map(c => c || false), turn: r.turn, sel: r.sel, names: r.names, last: r.last || '' }; }
+  if (g && g.type === 'tune') { const r = runOf('tune'), sg = curSong(r); pub.tune = { i: r.i, n: songs().length, p: r.p, rev: !!r.rev, to: +S.tune.to || 5 }; if (sg) { host.t = sg.t; host.ar = sg.a; if (r.rev) Object.assign(pub.tune, { t: sg.t, ar: sg.a }); } }
+  if (g && g.type === 'grid') { const r = gridBoard(runOf('grid')); pub.grid = { sport: r.sport || '', rows: r.rows.map(x => x.n), cols: r.cols.map(x => x.n), cells: r.cells.map(c => c || false), turn: r.turn, sel: r.sel, names: r.names, last: r.last || '', chk: r.chk ? { n: r.chk.n, st: r.chk.st, title: r.chk.title || '', pts: r.chk.pts || 0, r: !!r.chk.r, c: !!r.chk.c } : false }; }
   R().child('live').set(pub).catch(e => console.error(e));
   R().child('host').set(host).catch(() => {});
 }
@@ -304,12 +304,13 @@ function endBar(msg, lead) {
 }
 $('gEnd').addEventListener('click', e => { const b = e.target.closest('[data-gw]'); if (b) { setWin(S.cur, +b.dataset.gw); renderGame(); } });
 $('gKeys').addEventListener('click', e => {
+  if (e.target.closest('#gNew')) return gNew();
   const b = e.target.closest('#jNew'); if (!b) return;
   const g = game(), r = runOf('jeop');
   if (Object.keys(r.used).length && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again: new board, scores reset'; setTimeout(() => { if (b.isConnected) { b.textContent = 'New board'; delete b.dataset.armed; } }, 3000); return; }
   S.run[g.id] = fresh('jeop'); buzzReset(); sync();
 });
-$('backS').onclick = () => { buzzReset(); show('series'); };
+$('backS').onclick = () => { buzzReset(); clipStop(); show('series'); };
 
 /* Jeopardy */
 function renderJeop() {
@@ -334,65 +335,170 @@ function jOk() { const r = runOf('jeop'); if (!r.clue || r.show || B.who < 0) re
 function jNo() { const r = runOf('jeop'); if (!r.clue || r.show || B.who < 0) return; r.p[B.who] -= jVal(); buzzSnd(); if (buzzWrong() === 'both') jShow(); else sync(); }
 function jBack() { const r = runOf('jeop'); if (r.clue && !r.show) jShow(); r.clue = null; r.show = false; buzzReset(); sync(); }
 
-/* Immaculate Grid, tic-tac-toe style */
+/* Immaculate Grid, tic-tac-toe style.
+   Each game deals a random baseball, basketball or football grid (a different sport than last time),
+   or the host's own rows and columns. Answers are checked against Wikipedia's "<team> players"
+   categories, and scored for rarity by how few people read the player's Wikipedia page. */
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 function gridWin(cells) { for (const l of LINES) { const s = cells[l[0]] && cells[l[0]].s; if (s != null && l.every(i => cells[i] && cells[i].s === s)) return { s, l }; } return null; }
+const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function pickGrid() {
+  if (S.gridCustom) return { sport: '', rows: S.grid.rows.map(n => ({ n })), cols: S.grid.cols.map(n => ({ n })) };
+  const on = ['mlb', 'nba', 'nfl'].filter(k => (S.gridSports || {})[k] !== false && window.GRID_TEAMS && GRID_TEAMS[k]);
+  if (!on.length) return { sport: '', rows: S.grid.rows.map(n => ({ n })), cols: S.grid.cols.map(n => ({ n })) };
+  const sp = shuf(on.filter(k => k !== S.gridLast)).concat(on.filter(k => k === S.gridLast))[0];
+  S.gridLast = sp;
+  const six = shuf(GRID_TEAMS[sp].teams).slice(0, 6).map(t => ({ n: t[0], cats: t.slice(1) }));
+  return { sport: sp, rows: six.slice(0, 3), cols: six.slice(3) };
+}
+function gridBoard(r) { if (!r.rows) Object.assign(r, pickGrid()); return r; }
+const rareLbl = p => p >= 80 ? 'Ultra rare' : p >= 60 ? 'Rare' : p >= 40 ? 'Solid' : 'Common';
+const rareOf = views => Math.max(5, Math.min(100, Math.round(100 - 20 * Math.log10(Math.max(views, 1000) / 1000))));
+const tsum = (cells, s) => cells.reduce((t, c) => t + (c && c.s === s ? +c.pts || 0 : 0), 0);
+async function wikiCheck(name, rowT, colT, sport) {
+  const word = (GRID_TEAMS[sport] || {}).word || '';
+  const all = [...rowT.cats, ...colT.cats].map(c => 'Category:' + c + ' players');
+  const url = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&generator=search&gsrlimit=6&prop=categories&cllimit=max'
+    + '&gsrsearch=' + encodeURIComponent(name + ' ' + word) + '&clcategories=' + encodeURIComponent(all.join('|'));
+  const j = await fetch(url).then(x => x.json());
+  const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => a.index - b.index).map(p => {
+    const c = (p.categories || []).map(x => x.title.replace(/^Category:/, '').replace(/ players$/, ''));
+    return { title: p.title, r: rowT.cats.some(k => c.includes(k)), c: colT.cats.some(k => c.includes(k)) };
+  });
+  const best = pages.find(p => p.r && p.c) || pages.find(p => p.r || p.c) || pages[0];
+  if (!best) return { st: 'none' };
+  if (!(best.r && best.c)) return { st: best.r || best.c ? 'part' : 'none', title: best.title, r: best.r, c: best.c };
+  const now = new Date(), end = new Date(now.getFullYear(), now.getMonth(), 1), start = new Date(end.getFullYear() - 1, end.getMonth(), 1);
+  const ym = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + '0100';
+  let views = 0;
+  try { const pv = await fetch(`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${encodeURIComponent(best.title.replace(/ /g, '_'))}/monthly/${ym(start)}/${ym(end)}`).then(x => x.json()); views = (pv.items || []).reduce((t, x) => t + x.views, 0); } catch (e) {}
+  return { st: 'yes', title: best.title, views, pts: rareOf(views) };
+}
+async function gCheck(name) {
+  const r = gridBoard(runOf('grid')); name = String(name || '').trim().slice(0, 40);
+  if (r.sel < 0 || !name) return;
+  const sel = r.sel, rowT = r.rows[Math.floor(sel / 3)], colT = r.cols[sel % 3];
+  if (!r.sport || !rowT.cats) { r.chk = { n: name, st: 'manual' }; sync(); return; }
+  r.chk = { n: name, st: 'busy' }; sync();
+  let res;
+  try { res = await wikiCheck(name, rowT, colT, r.sport); } catch (e) { res = { st: 'err' }; }
+  const r2 = runOf('grid'); if (r2 !== r || r.sel !== sel || !r.chk || r.chk.n !== name) return;   // the host moved on
+  r.chk = Object.assign({ n: name }, res); sync();
+}
+function chkLine(c, rowT, colT) {
+  if (!c) return '';
+  if (c.st === 'busy') return 'Checking Wikipedia…';
+  if (c.st === 'manual') return 'Custom grid: you be the judge.';
+  if (c.st === 'err') return 'Couldn\'t reach Wikipedia. You be the judge.';
+  if (c.st === 'none') return `✗ Couldn't find "${c.n}" as a ${rowT.n} or ${colT.n} player.`;
+  if (c.st === 'part') return `✗ ${c.title} played for the ${c.r ? rowT.n : colT.n}, but not the ${c.r ? colT.n : rowT.n}.`;
+  return `✓ ${c.title} played for both · ${rareLbl(c.pts)}: <b>${c.pts}</b> pts <span class="dim">(${Math.round(c.views / 1000).toLocaleString()}k page views last year)</span>`;
+}
 function renderGrid() {
-  const r = runOf('grid'), w = gridWin(r.cells), full = r.cells.every(Boolean);
-  $('gKeys').innerHTML = 'Click a square, type the name they said, then judge it';
-  const rows = S.grid.rows, cols = S.grid.cols;
-  $('gBody').innerHTML = `<div class="ig"><div class="h corner"></div>${cols.map(c => `<div class="h">${esc(c)}</div>`).join('')}${[0, 1, 2].map(ri => `<div class="h">${esc(rows[ri] || '')}</div>${[0, 1, 2].map(ci => { const i = ri * 3 + ci, c = r.cells[i]; return `<button data-gi="${i}" class="${c ? (c.s ? 'b' : 'a') : ''}${r.sel === i ? ' sel' : ''}${w && w.l.includes(i) ? ' win' : ''}">${c ? `${esc(c.n)}<small>${esc(pn(c.s))}</small>` : r.sel === i ? '?' : ''}</button>`; }).join('')}`).join('')}</div>
-    ${w || full ? '' : `<div class="gform">${r.sel >= 0 ? `<b>${esc(rows[Math.floor(r.sel / 3)] || '')} + ${esc(cols[r.sel % 3] || '')}:</b><input class="in" id="gName" placeholder="Who did ${esc(pn(r.turn))} name?" autocomplete="off"><button class="btn green" id="gOk">Correct</button><button class="btn red" id="gNo">Wrong</button>` : `<span class="dim" style="flex:1"><b style="color:var(--ink)">${esc(pn(r.turn))}</b>'s turn: pick a square.</span>`}<button class="btn" id="gTurn">Switch turn</button></div>`}
-    <p class="used">${r.last ? esc(r.last) + ' · ' : ''}${r.names.length ? 'Already used: ' + r.names.map(esc).join(', ') : 'No names used yet. Each name can only be used once.'}</p>`;
-  pods([r.cells.filter(c => c && c.s === 0).length, r.cells.filter(c => c && c.s === 1).length], { turn: w || full ? -1 : r.turn, keys: false });
-  if (w) endBar(`${pn(w.s)} got three in a row!`, w.s);
-  else if (full) { const a = r.cells.filter(c => c.s === 0).length, b = 9 - a; endBar(`Board full: ${a}-${b}`, a === b ? -1 : a > b ? 0 : 1); }
+  const r = gridBoard(runOf('grid')), w = gridWin(r.cells), full = r.cells.every(Boolean), sp = GRID_TEAMS[r.sport];
+  $('gKeys').innerHTML = (sp ? `${sp.emoji} ${sp.name} · ` : '') + 'Click a square, type the name they said, press Enter to check it' + (r.cells.some(Boolean) ? '' : ' <button class="btn" id="gNew" style="margin-left:10px">New grid</button>');
+  const rows = r.rows, cols = r.cols, rowT = r.sel >= 0 ? rows[Math.floor(r.sel / 3)] : null, colT = r.sel >= 0 ? cols[r.sel % 3] : null;
+  const c = r.chk, ok = c && c.st === 'yes', bad = c && (c.st === 'none' || c.st === 'part');
+  $('gBody').innerHTML = `<div class="ig"><div class="h corner" style="font-size:44px">${sp ? sp.emoji : ''}</div>${cols.map(x => `<div class="h">${esc(x.n)}</div>`).join('')}${[0, 1, 2].map(ri => `<div class="h">${esc((rows[ri] || {}).n || '')}</div>${[0, 1, 2].map(ci => { const i = ri * 3 + ci, x = r.cells[i]; return `<button data-gi="${i}" class="${x ? (x.s ? 'b' : 'a') : ''}${r.sel === i ? ' sel' : ''}${w && w.l.includes(i) ? ' win' : ''}">${x ? `${esc(x.n)}<small>${esc(pn(x.s))}${x.pts ? ` · ${x.pts} pts` : ''}</small>` : r.sel === i ? '?' : ''}</button>`; }).join('')}`).join('')}</div>
+    ${w || full ? '' : `<div class="gform">${r.sel >= 0 ? `<b>${esc(rowT.n)} + ${esc(colT.n)}:</b><input class="in" id="gName" placeholder="Who did ${esc(pn(r.turn))} name?" autocomplete="off" value="${esc(c ? c.n : '')}"><button class="btn" id="gChk">Check</button><button class="btn green${ok ? ' on' : ''}" id="gOk">Correct</button><button class="btn red${bad ? ' on' : ''}" id="gNo">Wrong</button>` : `<span class="dim" style="flex:1"><b style="color:var(--ink)">${esc(pn(r.turn))}</b>'s turn: pick a square.</span>`}<button class="btn" id="gTurn">Switch turn</button></div>
+    ${r.sel >= 0 && c ? `<div class="gform" style="font-size:20px;font-weight:700">${chkLine(c, rowT, colT)}</div>` : ''}`}
+    <p class="used">${r.last ? esc(r.last) + ' · ' : ''}${r.names.length ? 'Already used: ' + r.names.map(esc).join(', ') : 'Each name can only be used once. Rarer players score more points.'}</p>`;
+  const sq = s => r.cells.filter(x => x && x.s === s).length;
+  pods([sq(0), sq(1)], { turn: w || full ? -1 : r.turn, keys: false });
+  [0, 1].forEach(s => { const el = document.querySelectorAll('#pods .pod .nm small')[s]; if (el) el.insertAdjacentHTML('beforeend', ` · rarity ${tsum(r.cells, s)}`); });
+  const rs = `Rarity ${tsum(r.cells, 0)}-${tsum(r.cells, 1)}`;
+  if (w) endBar(`${pn(w.s)} got three in a row! (${rs})`, w.s);
+  else if (full) { const a = sq(0), b = sq(1), ra = tsum(r.cells, 0), rb = tsum(r.cells, 1); endBar(`Board full: ${a}-${b} squares, ${rs}`, a !== b ? (a > b ? 0 : 1) : ra === rb ? -1 : ra > rb ? 0 : 1); }
   else $('gEnd').innerHTML = '';
-  const gi = $('gName'); if (gi) setTimeout(() => gi.focus(), 30);
+  const gi = $('gName'); if (gi && !c) setTimeout(() => gi.focus(), 30);
 }
 const nrm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-function gSel(i) { const r = runOf('grid'); if (r.cells[i] || gridWin(r.cells)) return; r.sel = r.sel === i ? -1 : i; sync(); }
+function gSel(i) { const r = gridBoard(runOf('grid')); if (r.cells[i] || gridWin(r.cells)) return; r.sel = r.sel === i ? -1 : i; r.chk = null; sync(); }
 function gJudge(ok, name) {
-  const r = runOf('grid'); if (r.sel < 0) return;
-  name = String(name || '').trim().slice(0, 30);
-  if (ok && name && r.names.some(n => nrm(n) === nrm(name))) { r.last = `${name} was already used. That's a miss.`; ok = false; }
-  if (ok) { r.cells[r.sel] = { s: r.turn, n: name || '✓' }; if (name) r.names.push(name); r.last = `${pn(r.turn)} took the square with ${name || 'a correct answer'}.`; ding(); if (gridWin(r.cells)) setTimeout(fanfare, 400); }
-  else { if (name && !r.names.some(n => nrm(n) === nrm(name))) r.names.push(name); r.last = r.last && r.last.includes('already used') ? r.last : `${pn(r.turn)} missed${name ? ' with ' + name : ''}.`; buzzSnd(); }
-  r.sel = -1; r.turn = 1 - r.turn; sync();
+  const r = gridBoard(runOf('grid')); if (r.sel < 0) return;
+  name = String(name || '').trim().slice(0, 40);
+  const c = r.chk && nrm(r.chk.n) === nrm(name) ? r.chk : null;
+  const shown = c && c.st === 'yes' ? c.title : name;
+  if (ok && shown && r.names.some(n => nrm(n) === nrm(shown))) { r.last = `${shown} was already used. That's a miss.`; ok = false; }
+  if (ok) { r.cells[r.sel] = { s: r.turn, n: shown || '✓', pts: c && c.st === 'yes' ? c.pts : 0 }; if (shown) r.names.push(shown); r.last = `${pn(r.turn)} took the square with ${shown || 'a correct answer'}${c && c.st === 'yes' ? ` (+${c.pts})` : ''}.`; ding(); if (gridWin(r.cells)) setTimeout(fanfare, 400); }
+  else { if (shown && !r.names.some(n => nrm(n) === nrm(shown))) r.names.push(shown); r.last = r.last && r.last.includes('already used') ? r.last : `${pn(r.turn)} missed${shown ? ' with ' + shown : ''}.`; buzzSnd(); }
+  r.sel = -1; r.chk = null; r.turn = 1 - r.turn; sync();
 }
-function gTurn() { const r = runOf('grid'); r.turn = 1 - r.turn; r.sel = -1; sync(); }
+function gTurn() { const r = runOf('grid'); r.turn = 1 - r.turn; r.sel = -1; r.chk = null; sync(); }
+function gNew() { const g = game(); if (!g) return; S.run[g.id] = fresh('grid'); sync(); }
 
-/* Name That Tune */
+/* Name That Tune, with 30-second Apple Music previews (free, no sign-in).
+   Songs play in a new random order each game, saving last game's songs for the end. */
+const aud = new Audio(); aud.preload = 'auto';
+let needClick = false;
+const songKey = sg => (sg.t + ' - ' + sg.a).toLowerCase();
+S.pv = S.pv || {};
+function curSong(r) { const list = songs(); if (!r.order || r.order.length !== list.length) r.order = tuneOrder(list); return list[r.order[r.i]]; }
+function tuneOrder(list) {
+  const last = new Set(S.tuneLast || []), idx = list.map((_, i) => i);
+  return shuf(idx.filter(i => !last.has(songKey(list[i])))).concat(shuf(idx.filter(i => last.has(songKey(list[i])))));
+}
+async function preview(sg) {
+  const k = songKey(sg); if (S.pv[k]) return S.pv[k];
+  try {
+    const j = await fetch('https://itunes.apple.com/search?entity=song&limit=8&country=US&term=' + encodeURIComponent(sg.t + ' ' + sg.a)).then(x => x.json());
+    const res = (j.results || []).filter(x => x.previewUrl);
+    const want = nrm(sg.a), wantT = nrm(sg.t);
+    const hit = res.find(x => want && nrm(x.artistName).includes(want.slice(0, 6)) && nrm(x.trackName).startsWith(wantT.slice(0, 6))) || res.find(x => want && nrm(x.artistName).includes(want.slice(0, 6))) || res[0];
+    S.pv[k] = hit ? { url: hit.previewUrl, art: (hit.artworkUrl100 || '').replace('100x100', '600x600'), t: hit.trackName, a: hit.artistName } : { none: true };
+  } catch (e) { return { err: true }; }
+  save(); return S.pv[k];
+}
+function loadClip() {
+  const r = runOf('tune'), sg = curSong(r); if (!sg) return;
+  const nx = songs()[r.order[r.i + 1]];
+  preview(sg).then(p => { if (p && p.url && aud.dataset.k !== songKey(sg) && runOf('tune') === r && curSong(r) === sg) { aud.src = p.url; aud.dataset.k = songKey(sg); } if (view === 'game' && game() && game().type === 'tune') paint(); });
+  if (nx) preview(nx);
+}
+function clipPlay(fromStart) {
+  const r = runOf('tune'), sg = curSong(r), p = sg && S.pv[songKey(sg)];
+  if (!p || !p.url) return;
+  if (aud.dataset.k !== songKey(sg)) { aud.src = p.url; aud.dataset.k = songKey(sg); }
+  if (fromStart) aud.currentTime = 0;
+  aud.play().then(() => { if (needClick) { needClick = false; paint(); } }).catch(() => { needClick = true; paint(); });
+}
+const clipStop = () => { try { aud.pause(); } catch (e) {} };
+aud.addEventListener('ended', () => { if (view === 'game') paint(); });
 function renderTune() {
-  const r = runOf('tune'), list = songs(), sg = list[r.i], to = +S.tune.to || 5;
-  $('gKeys').innerHTML = '<kbd>Space</kbd> buzzers · <kbd>C</kbd> correct · <kbd>W</kbd> wrong · <kbd>Enter</kbd> reveal · <kbd>N</kbd> next song';
+  const r = runOf('tune'), list = songs(), sg = curSong(r), to = +S.tune.to || 5, p = sg && S.pv[songKey(sg)];
+  if (sg && !p) loadClip();
+  $('gKeys').innerHTML = '<kbd>Space</kbd> play + buzzers · <kbd>C</kbd> correct · <kbd>W</kbd> wrong · <kbd>R</kbd> replay · <kbd>Enter</kbd> reveal · <kbd>N</kbd> next';
   const won = r.p[0] >= to ? 0 : r.p[1] >= to ? 1 : -1;
-  const st = !sg ? 'Out of songs! Add more in Edit.' : r.rev ? '' : B.who >= 0 ? `<b style="color:var(--gold)">${esc(pn(B.who))}</b>&nbsp;buzzed in!` : B.open ? 'Buzzers open. Name that tune!' : B.locked[0] && B.locked[1] ? 'Nobody got it.' : 'Start the song on Spotify, then open the buzzers.';
-  $('gBody').innerHTML = `<div class="tune"><div class="no">SONG ${Math.min(r.i + 1, list.length)} OF ${list.length} · FIRST TO ${to}</div>${r.rev && sg ? `<div class="tt">${esc(sg.t)}</div><div class="ar">${esc(sg.a)}</div>` : '<div class="note">🎵</div>'}</div>
-    <div class="status" style="margin-top:12px"><span class="sp">${st}</span>${won >= 0 ? '' : r.rev || !sg ? `<button class="btn on" id="tNext"${sg ? '' : ' disabled'}>Next song</button>` : `<button class="btn" id="tOpen"${B.open || B.who >= 0 ? ' disabled' : ''}>Open buzzers</button><button class="btn green" id="tOk"${B.who < 0 ? ' disabled' : ''}>Correct</button><button class="btn red" id="tNo"${B.who < 0 ? ' disabled' : ''}>Wrong</button><button class="btn" id="tRev">Reveal</button>`}</div>`;
+  const clip = !sg ? '' : !p ? 'Finding the clip…' : p.url ? (needClick ? '🔇 Click anywhere on this screen once to let it play sound.' : '') : 'No clip found for this one. Play it from Spotify.';
+  const st = !sg ? 'Out of songs! Add more in Edit.' : r.rev ? '' : B.who >= 0 ? `<b style="color:var(--gold)">${esc(pn(B.who))}</b>&nbsp;buzzed in!` : B.open ? 'Name that tune!' : B.locked[0] && B.locked[1] ? 'Nobody got it.' : (clip || 'Press Play to start the clip and open the buzzers.');
+  $('gBody').innerHTML = `<div class="tune"><div class="no">SONG ${Math.min(r.i + 1, list.length)} OF ${list.length} · FIRST TO ${to}</div>${r.rev && sg ? `${p && p.art ? `<img src="${esc(p.art)}" alt="" style="width:clamp(140px,18vw,240px);aspect-ratio:1;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.5)">` : ''}<div class="tt">${esc(sg.t)}</div><div class="ar">${esc(sg.a)}</div>` : `<div class="note"${aud.paused ? ' style="animation:none;opacity:.6"' : ''}>🎵</div>`}</div>
+    <div class="status" style="margin-top:12px"><span class="sp">${st}${clip && st !== clip && !r.rev ? ` <span class="dim" style="font-size:16px">${clip}</span>` : ''}</span>${won >= 0 ? '' : r.rev || !sg ? `<button class="btn" id="tReplay"${p && p.url ? '' : ' disabled'}>Replay</button><button class="btn on" id="tNext"${sg ? '' : ' disabled'}>Next song</button>` : `<button class="btn on" id="tOpen"${B.open || B.who >= 0 ? ' disabled' : ''}>${p && p.url ? '▶ Play' : 'Open buzzers'}</button><button class="btn" id="tReplay"${p && p.url ? '' : ' disabled'}>Replay</button><button class="btn green" id="tOk"${B.who < 0 ? ' disabled' : ''}>Correct</button><button class="btn red" id="tNo"${B.who < 0 ? ' disabled' : ''}>Wrong</button><button class="btn" id="tRev">Reveal</button>`}</div>`;
   pods(r.p);
   if (won >= 0) endBar(`${pn(won)} wins Name That Tune!`, won); else $('gEnd').innerHTML = '';
 }
-function tRev() { const r = runOf('tune'); r.rev = true; B.open = false; sync(); }
+function played() { const r = runOf('tune'), sg = curSong(r); if (!sg) return; S.tunePlayed = S.tunePlayed || []; if (!S.tunePlayed.includes(songKey(sg))) S.tunePlayed.push(songKey(sg)); }
+function tOpen() { const r = runOf('tune'); if (r.rev || B.open || B.who >= 0) return; buzzOpen(); clipPlay(false); played(); }
+function tReplay() { clipPlay(true); }
+function tRev() { const r = runOf('tune'); r.rev = true; B.open = false; played(); clipPlay(false); sync(); }
 function tOk() { const r = runOf('tune'); if (r.rev || B.who < 0) return; r.p[B.who]++; ding(); if (r.p[B.who] >= (+S.tune.to || 5)) setTimeout(fanfare, 400); tRev(); }
-function tNo() { const r = runOf('tune'); if (r.rev || B.who < 0) return; buzzSnd(); if (buzzWrong() === 'both') tRev(); else sync(); }
-function tNext() { const r = runOf('tune'); if (r.i < songs().length) r.i++; r.rev = false; buzzReset(); sync(); }
+function tNo() { const r = runOf('tune'); if (r.rev || B.who < 0) return; buzzSnd(); if (buzzWrong() === 'both') tRev(); else { setTimeout(() => clipPlay(false), 700); sync(); } }
+function tNext() { const r = runOf('tune'); clipStop(); if (r.i < songs().length) r.i++; r.rev = false; buzzReset(); sync(); loadClip(); }
 
 /* clicks and keys inside a game */
 $('gBody').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   if (b.dataset.jc != null) return jOpenClue(+b.dataset.jc, +b.dataset.jr);
   if (b.dataset.gi != null) return gSel(+b.dataset.gi);
-  ({ jOpen: buzzOpen, jOk, jNo, jShow, jBack, gOk: () => gJudge(true, $('gName').value), gNo: () => gJudge(false, $('gName').value), gTurn, tOpen: buzzOpen, tOk, tNo, tRev, tNext }[b.id] || (() => {}))();
+  ({ jOpen: buzzOpen, jOk, jNo, jShow, jBack, gOk: () => gJudge(true, $('gName').value), gNo: () => gJudge(false, $('gName').value), gChk: () => gCheck($('gName').value), gTurn, tOpen, tReplay, tOk, tNo, tRev, tNext }[b.id] || (() => {}))();
 });
-$('gBody').addEventListener('keydown', e => { if (e.target.id === 'gName' && e.key === 'Enter') { e.preventDefault(); gJudge(true, e.target.value); } });
+$('gBody').addEventListener('keydown', e => { if (e.target.id === 'gName' && e.key === 'Enter') { e.preventDefault(); const r = runOf('grid'); if (r.chk && r.chk.n === e.target.value.trim() && r.chk.st !== 'busy') gJudge(r.chk.st === 'yes' || r.chk.st === 'manual' || r.chk.st === 'err', e.target.value); else gCheck(e.target.value); } });
 document.addEventListener('keydown', e => {
   if (view !== 'game' || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey) return;
   const g = game(); if (!g) return;
   const k = e.key.toLowerCase();
   if (k === 'a' || k === 'l') { if (B.open) took(k === 'l' ? 1 : 0, FEUD.now()); return; }
   if (g.type === 'jeop') { const r = runOf('jeop'); if (!r.clue) return; if (k === ' ') { e.preventDefault(); if (!r.show && !B.open && B.who < 0) buzzOpen(); } else if (k === 'c') jOk(); else if (k === 'w' || k === 'x') jNo(); else if (k === 'enter') jShow(); else if (k === 'escape' || k === 'b') jBack(); }
-  if (g.type === 'tune') { const r = runOf('tune'); if (k === ' ') { e.preventDefault(); if (!r.rev && !B.open && B.who < 0) buzzOpen(); } else if (k === 'c') tOk(); else if (k === 'w' || k === 'x') tNo(); else if (k === 'enter') tRev(); else if (k === 'n') tNext(); }
+  if (g.type === 'tune') { if (k === ' ') { e.preventDefault(); tOpen(); } else if (k === 'c') tOk(); else if (k === 'w' || k === 'x') tNo(); else if (k === 'r') tReplay(); else if (k === 'enter') tRev(); else if (k === 'n') tNext(); }
 });
 
 /* ---------- commands from the host phone ---------- */
@@ -407,7 +513,10 @@ function attachCmds() {
       case 'play': play(c.g); break;
       case 'series': buzzReset(); show('series'); break;
       case 'pl': if (S.games[c.g]) { S.games[c.g][c.s ? 'pb' : 'pa'] = String(c.v || '').slice(0, 20); sync(); } break;
-      case 'open': if (g && (g.type === 'jeop' || g.type === 'tune')) buzzOpen(); break;
+      case 'open': if (g && g.type === 'jeop') buzzOpen(); else if (g && g.type === 'tune') tOpen(); break;
+      case 'replay': tReplay(); break;
+      case 'gcheck': gCheck(c.n); break;
+      case 'gnew': gNew(); break;
       case 'jclue': jOpenClue(c.c, c.r); break;
       case 'ok': if (g && g.type === 'jeop') jOk(); else if (g && g.type === 'tune') tOk(); break;
       case 'no': if (g && g.type === 'jeop') jNo(); else if (g && g.type === 'tune') tNo(); break;
@@ -440,6 +549,7 @@ function renderEdit() {
     <span style="display:flex;gap:4px"><button class="btn" data-up="${i}" aria-label="Move up">↑</button><button class="btn" data-del="${i}">Remove</button></span></div>`).join('');
   $('eJ').innerHTML = S.jpool.map((c, ci) => `<div><div style="display:flex;gap:6px"><input class="in" data-jn="${ci}" value="${esc(c.n)}" aria-label="Category" style="font-weight:700"><button class="btn" data-jdel="${ci}" aria-label="Remove category">✕</button></div>${c.c.map((x, r) => `<label>${(r + 1) * 100}</label><input class="in" data-jq="${ci}:${r}" value="${esc(x.q)}" placeholder="Clue"><input class="in" data-ja="${ci}:${r}" value="${esc(x.a)}" placeholder="Answer" style="font-size:14px;color:#c9d4f2">`).join('')}</div>`).join('') + `<div style="display:grid;place-items:center"><button class="btn on" id="jAdd">+ Add category</button></div>`;
   $('eGr').value = S.grid.rows.join('\n'); $('eGc').value = S.grid.cols.join('\n');
+  ['mlb', 'nba', 'nfl'].forEach(k => { $('gs_' + k).checked = (S.gridSports || {})[k] !== false; }); $('gCustom').checked = !!S.gridCustom;
   $('eT').value = S.tune.songs; $('eTt').value = S.tune.to;
 }
 $('vEdit').addEventListener('input', e => {
@@ -449,6 +559,8 @@ $('vEdit').addEventListener('input', e => {
   else if (d.jq != null) { const [c, r] = d.jq.split(':'); S.jpool[+c].c[+r].q = t.value; }
   else if (d.ja != null) { const [c, r] = d.ja.split(':'); S.jpool[+c].c[+r].a = t.value; }
   else if (t.id === 'eGr' || t.id === 'eGc') { const v = t.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 3); S.grid[t.id === 'eGr' ? 'rows' : 'cols'] = v; }
+  else if (/^gs_/.test(t.id)) { S.gridSports = S.gridSports || {}; S.gridSports[t.id.slice(3)] = t.checked; }
+  else if (t.id === 'gCustom') S.gridCustom = t.checked;
   else if (t.id === 'eT') S.tune.songs = t.value;
   else if (t.id === 'eTt') S.tune.to = Math.max(1, Math.min(20, +t.value || 5));
   save(); clearTimeout(pushLive.t); pushLive.t = setTimeout(pushLive, 600);
@@ -464,7 +576,7 @@ $('vEdit').addEventListener('click', e => {
 });
 
 /* ---------- wiring ---------- */
-$('tSeries').onclick = () => { buzzReset(); show('series'); };
+$('tSeries').onclick = () => { buzzReset(); clipStop(); show('series'); };
 $('tJoin').onclick = () => show('join');
 $('tEdit').onclick = () => show('edit');
 $('fsBtn').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };

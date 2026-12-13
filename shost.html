@@ -7,7 +7,7 @@
 <title>Series Host</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <style>
 :root{--ta:#d7263d;--tb:#1f9d55}
 body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;touch-action:manipulation}
@@ -48,8 +48,8 @@ input.t{width:100%;font-size:18px;padding:10px 12px;border-radius:10px;border:2p
 <main id="main"><p class="dim">Loading…</p></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="config.js?v=4"></script>
-<script src="common.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="common.js?v=5"></script>
 <script>
 {
 /* Host remote for the Series: shows the answers, runs the games and gives out points.
@@ -91,16 +91,19 @@ function render() {
   } else if (L.view === 'game' && g && g.type === 'tune' && L.tune) {
     const T = L.tune, done = T.p[0] >= T.to || T.p[1] >= T.to;
     h = `<h2>Name That Tune</h2><p class="dim">Song ${Math.min(T.i + 1, T.n)} of ${T.n} · first to ${T.to} · ${esc(g.pa)} <b style="color:var(--ink)">${T.p[0]}</b> · ${esc(g.pb)} <b style="color:var(--ink)">${T.p[1]}</b></p>
-      <div class="secret"><small>Play this on Spotify (only you see it)</small><b>${esc(host.t || 'Out of songs')}</b>${host.ar ? `<small style="font-size:16px;color:var(--ink)">${esc(host.ar)}</small>` : ''}</div>
+      <div class="secret"><small>Now playing on the TV (only you see the title)</small><b>${esc(host.t || 'Out of songs')}</b>${host.ar ? `<small style="font-size:16px;color:var(--ink)">${esc(host.ar)}</small>` : ''}</div>
       ${done ? `<div class="st">${esc(T.p[0] >= T.to ? g.pa : g.pb)} wins!</div>${pointBtns}` : `<div class="st">${T.rev ? 'Revealed on the TV' : bzTxt}</div>
-      ${T.rev ? `<button class="btn on big" data-c="next">Next song</button>` : `<button class="btn on big" data-c="open"${bz.open || bz.who >= 0 ? ' disabled' : ''}>Open buzzers</button>
+      ${T.rev ? `<button class="btn on big" data-c="next">Next song</button>` : `<div class="g2"><button class="btn on big" data-c="open"${bz.open || bz.who >= 0 ? ' disabled' : ''}>▶ Play clip</button><button class="btn big" data-c="replay">Replay</button></div>
       <div class="g2"><button class="btn green big" data-c="ok"${bz.who >= 0 ? '' : ' disabled'}>Correct</button><button class="btn red big" data-c="no"${bz.who >= 0 ? '' : ' disabled'}>Wrong</button></div>
       <div class="g2"><button class="btn" data-c="reveal">Reveal</button><button class="btn" data-c="next">Skip song</button></div>`}`}${back}`;
   } else if (L.view === 'game' && g && g.type === 'grid' && L.grid) {
     const G = L.grid;
-    h = `<h2>Immaculate Grid</h2><div class="st">${esc(pl(G.turn))}'s turn</div>
+    const em = { mlb: '⚾ ', nba: '🏀 ', nfl: '🏈 ' }[G.sport] || '', K = G.chk || null;
+    const rn = G.sel >= 0 ? G.rows[Math.floor(G.sel / 3)] : '', cn = G.sel >= 0 ? G.cols[G.sel % 3] : '';
+    const kl = !K ? '' : K.st === 'busy' ? 'Checking Wikipedia…' : K.st === 'yes' ? `✓ ${esc(K.title)} played for both · <b>${K.pts}</b> rarity pts` : K.st === 'part' ? `✗ ${esc(K.title)} played for the ${esc(K.r ? rn : cn)}, not the ${esc(K.r ? cn : rn)}` : K.st === 'none' ? `✗ Couldn't find ${esc(K.n)} on either team` : 'You be the judge';
+    h = `<h2>${em}Immaculate Grid</h2><div class="st">${esc(pl(G.turn))}'s turn</div>
       <div class="gr"><div></div>${G.cols.map(c => `<div class="h">${esc(c)}</div>`).join('')}${[0, 1, 2].map(r => `<div class="h">${esc(G.rows[r] || '')}</div>${[0, 1, 2].map(c => { const i = r * 3 + c, x = G.cells[i]; return `<button data-gi="${i}" class="${x ? (x.s ? 'b' : 'a') : ''}${G.sel === i ? ' sel' : ''}"${x ? ' disabled' : ''}>${x ? esc(x.n) : G.sel === i ? '?' : ''}</button>`; }).join('')}`).join('')}</div>
-      ${G.sel >= 0 ? `<p class="dim">${esc(G.rows[Math.floor(G.sel / 3)] || '')} + ${esc(G.cols[G.sel % 3] || '')}</p><input class="t" id="gn" placeholder="Who did they name?" autocomplete="off" autocorrect="off"><div class="g2"><button class="btn green big" data-c="gok">Correct</button><button class="btn red big" data-c="gno">Wrong</button></div>` : '<p class="dim">Tap the square they pick.</p>'}
+      ${G.sel >= 0 ? `<p class="dim">${esc(G.rows[Math.floor(G.sel / 3)] || '')} + ${esc(G.cols[G.sel % 3] || '')}</p><input class="t" id="gn" placeholder="Who did they name?" autocomplete="off" autocorrect="off" value="${esc(K ? K.n : '')}"><button class="btn on big" data-c="gcheck">Check it</button>${kl ? `<div class="secret"><small>Wikipedia says</small><b style="font-size:20px">${kl}</b></div>` : ''}<div class="g2"><button class="btn green big" data-c="gok">Correct</button><button class="btn red big" data-c="gno">Wrong</button></div>` : '<p class="dim">Tap the square they pick.</p>'}
       <button class="btn" data-c="gturn">Switch turn</button>${G.last ? `<p class="dim">${esc(G.last)}</p>` : ''}${G.names.length ? `<p class="dim">Used: ${G.names.map(esc).join(', ')}</p>` : ''}${pointBtns}${back}`;
   } else {
     h = `<h2>Scoreboard</h2><p class="dim">First to ${+L.need || 4}. Tap Play to put a game on the TV, then give the point when it's done.</p>` + (L.games || []).map((x, i) => `<div class="card${i === L.cur ? ' cur' : ''}"><h3><i>${i + 1}</i>${esc(x.t)}${x.w === 0 ? ` <span style="color:#ff8a98">· ${esc(nm(0))} ✓</span>` : x.w === 1 ? ` <span style="color:#6ee7a0">· ${esc(nm(1))} ✓</span>` : ''}</h3>
@@ -118,6 +121,7 @@ main.addEventListener('click', e => {
   else if (d.play != null) cmd('play', { g: +d.play });
   else if (d.jc != null) cmd('jclue', { c: +d.jc, r: +d.jr });
   else if (d.gi != null) cmd('gsel', { i: +d.gi });
+  else if (d.c === 'gcheck') { const n = ($('gn') && $('gn').value) || ''; if ($('gn')) $('gn').blur(); if (n.trim()) cmd('gcheck', { n: n.trim() }); }
   else if (d.c === 'gok' || d.c === 'gno') { const n = ($('gn') && $('gn').value) || ''; if ($('gn')) $('gn').blur(); cmd('gjudge', { ok: d.c === 'gok', n }); }
   else if (d.c) cmd(d.c);
 });
