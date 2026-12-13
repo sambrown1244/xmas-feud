@@ -6,7 +6,7 @@
 <title>Christmas Family Feud</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <style>
 .top{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:12px max(3vw,14px)}
 .tabs{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
@@ -212,7 +212,7 @@
 </style>
 <section id="edit" hidden>
   <h2>Edit questions</h2>
-  <p>Points are the % of people who gave that answer. "Also counts" is a comma list of other ways to say it; typos and plurals are already forgiven. To load survey results: open the form's Responses tab, click "Link to Sheets", copy one question's column, paste it on the right, and press Tally. Rounds checked "Fast Money" are saved for the final.</p>
+  <p>Points are the % of people who gave that answer. "Also counts" is a comma list of other ways to say it; typos and plurals are already forgiven. To load survey results: open the form's Responses tab, click "Link to Sheets", copy one question's column, paste it on the right, and press Tally. Rounds checked "Fast Money" go into the Fast Money pool: each game deals 5 of them at random, skipping last game's. Clearing Fast Money deals a new 5.</p>
   <div class="sets">
     <label>Seconds to type an answer <input type="number" min="5" max="60" id="ansSec"></label>
     <label>Fast Money seconds, player 1 <input type="number" min="10" max="120" id="fmSec"> <small style="color:var(--dim);font-weight:400">(player 2 gets 5 more)</small></label>
@@ -224,8 +224,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=3"></script>
-<script src="common.js?v=3"></script>
-<script src="host.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="common.js?v=4"></script>
+<script src="host.js?v=4"></script>
 </body>
 </html>

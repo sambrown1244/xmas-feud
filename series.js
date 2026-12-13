@@ -40,6 +40,87 @@ const J0 = [
     ['John, Paul, George and Ringo', 'The Beatles'],
     ['This rapper released "To Pimp a Butterfly" in 2015', 'Kendrick Lamar']]]
 ].map(([n, c]) => ({ n, c: c.map(([q, a]) => ({ q, a })) }));
+/* More categories for the pool. Every Jeopardy game picks 5 at random, skipping the last game's. */
+const J1 = [
+  ['Christmas Songs', [
+    ["Rudolph's nose is this color", 'Red'],
+    ['On the first day of Christmas, my true love gave to me this', 'A partridge in a pear tree'],
+    ['Bing Crosby is dreaming of this kind of Christmas', 'A White Christmas'],
+    ['This duo released "Last Christmas" in 1984', 'Wham!'],
+    ['"Silent Night" was first written in this language', 'German']]],
+  ['College Football', [
+    ['The conference the Razorbacks play in', 'The SEC'],
+    ['The trophy given to the best player in college football each year', 'The Heisman Trophy'],
+    ['This coach won six national titles at Alabama', 'Nick Saban'],
+    ['A safety is worth this many points', 'Two'],
+    ['Bowl game nicknamed "The Granddaddy of Them All"', 'The Rose Bowl']]],
+  ['NFL', [
+    ['Tom Brady won his first six Super Bowls with this team', 'The New England Patriots'],
+    ['The Super Bowl trophy is named for this coach', 'Vince Lombardi'],
+    ["The Chiefs' quarterback who wears number 15", 'Patrick Mahomes'],
+    ['This team plays its home games at Lambeau Field', 'The Green Bay Packers'],
+    ['In 1972 this team finished the only perfect season in NFL history, Super Bowl included', 'The Miami Dolphins']]],
+  ['Video Games', [
+    ["Mario's brother", 'Luigi'],
+    ['The block-building game with Creepers', 'Minecraft'],
+    ["EA's football series, named after a coach", 'Madden'],
+    ['Master Chief is the hero of this series', 'Halo'],
+    ['The number of Pokémon in the original Pokédex', '151']]],
+  ['Food & Drink', [
+    ['The main ingredient in guacamole', 'Avocado'],
+    ['The country where pizza comes from', 'Italy'],
+    ['The spicy green paste served with sushi', 'Wasabi'],
+    ['The chewy pearls in bubble tea are made from this', 'Tapioca'],
+    ['Made from crocus flowers, it is the most expensive spice by weight', 'Saffron']]],
+  ['Geography', [
+    ['The biggest U.S. state by area', 'Alaska'],
+    ['The capital of Texas', 'Austin'],
+    ["This river forms most of Arkansas's eastern border", 'The Mississippi River'],
+    ['In 2023 it passed China as the country with the most people', 'India'],
+    ['The only U.S. state that borders just one other state', 'Maine']]],
+  ['Movies', [
+    ['Arnold says "I\'ll be back" in this 1984 movie', 'The Terminator'],
+    ["Steven Spielberg's 1975 shark movie", 'Jaws'],
+    ['The number of Infinity Stones', 'Six'],
+    ["Andy's cowboy toy in Toy Story", 'Woody'],
+    ['"Life is like a box of chocolates" comes from this Tom Hanks movie', 'Forrest Gump']]],
+  ['TV Shows', [
+    ['Michael Scott runs a branch of this paper company', 'Dunder Mifflin'],
+    ['Walter White is a chemistry teacher turned drug kingpin in this show', 'Breaking Bad'],
+    ['The gang hangs out at Central Perk on this sitcom', 'Friends'],
+    ['"Winter is coming" is the motto of House Stark on this show', 'Game of Thrones'],
+    ['Rip Wheeler works the Dutton family ranch in Montana on this show', 'Yellowstone']]],
+  ['Brands', [
+    ['The company with the swoosh logo', 'Nike'],
+    ['The coffee chain with a mermaid logo', 'Starbucks'],
+    ['"Finger lickin\' good"', 'KFC'],
+    ['The car brand with a three-pointed star logo', 'Mercedes-Benz'],
+    ['Apple was founded in this decade', 'The 1970s (1976)']]],
+  ['U.S. History', [
+    ['The first U.S. president', 'George Washington'],
+    ['The year the Declaration of Independence was signed', '1776'],
+    ['The president on the $5 bill', 'Abraham Lincoln'],
+    ['The first person to walk on the moon', 'Neil Armstrong'],
+    ['Arkansas became part of the U.S. through this 1803 deal with France', 'The Louisiana Purchase']]],
+  ['Science', [
+    ['H2O is better known as this', 'Water'],
+    ['The planet called the Red Planet', 'Mars'],
+    ['The number of bones in an adult human body', '206'],
+    ['The hardest natural material on Earth', 'Diamond'],
+    ['Light travels about this many miles per second', '186,000']]],
+  ['Animals', [
+    ['The fastest land animal', 'The cheetah'],
+    ['A baby kangaroo', 'A joey'],
+    ['A male pig, like a wild razorback, is called this', 'A boar'],
+    ['The only mammal that can truly fly', 'The bat'],
+    ['A group of crows is called this', 'A murder']]],
+  ['Northwest Arkansas', [
+    ['The University of Arkansas is in this city', 'Fayetteville'],
+    ["Fayetteville's street known for its bars and music", 'Dickson Street'],
+    ['This chicken company is headquartered in Springdale', 'Tyson Foods'],
+    ['This trucking company is headquartered in Lowell', 'J.B. Hunt'],
+    ['Alice Walton founded this art museum in Bentonville', 'Crystal Bridges']]]
+].map(([n, c]) => ({ n, c: c.map(([q, a]) => ({ q, a })) }));
 const GR0 = { rows: ['Cubs', 'Cardinals', 'Yankees'], cols: ['Red Sox', 'Dodgers', 'Braves'] };
 const T0 = ['All I Want for Christmas Is You - Mariah Carey', 'Last Christmas - Wham!', 'Jingle Bell Rock - Bobby Helms', 'Rockin\' Around the Christmas Tree - Brenda Lee',
   'Feliz Navidad - José Feliciano', 'Mr. Brightside - The Killers', 'Sweet Caroline - Neil Diamond', 'Friends in Low Places - Garth Brooks',
@@ -55,7 +136,9 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
 if (!S || !Array.isArray(S.games)) S = {};
 S.nA = S.nA || ''; S.nB = S.nB || '';
 S.games = S.games || G0.map(g => Object.assign({ id: uid(), pa: '', pb: '', w: -1 }, g));
-S.jeop = S.jeop || structuredClone(J0);
+/* Jeopardy category pool (older saves kept their 5 edited categories in S.jeop) */
+S.jpool = S.jpool || structuredClone(S.jeop || J0); delete S.jeop;
+if ((S.jpoolV || 0) < 1) { J1.forEach(c => { if (!S.jpool.some(x => x.n === c.n)) S.jpool.push(structuredClone(c)); }); S.jpoolV = 1; }
 S.grid = S.grid || structuredClone(GR0);
 S.tune = S.tune || { songs: T0, to: 5 };
 S.run = S.run || {};
@@ -74,11 +157,20 @@ const need = () => Math.floor(S.games.length / 2) + 1;
 const wins = s => S.games.filter(g => g.w === s).length;
 const runOf = (type) => { const g = game(); if (!g) return {}; const k = g.id; if (!S.run[k] || S.run[k].type !== type) S.run[k] = fresh(type); return S.run[k]; };
 function fresh(type) {
-  if (type === 'jeop') return { type, used: {}, p: [0, 0], clue: null, show: false };
+  if (type === 'jeop') return { type, cats: pickBoard(), used: {}, p: [0, 0], clue: null, show: false };
   if (type === 'grid') return { type, cells: Array(9).fill(null), turn: 0, sel: -1, names: [], last: '' };
   if (type === 'tune') return { type, i: 0, p: [0, 0], rev: false };
   return { type };
 }
+/* pick 5 categories for a new Jeopardy board, skipping last game's when the pool allows */
+function pickBoard() {
+  const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const ok = S.jpool.filter(c => c && c.n && c.c && c.c.some(x => x.q)), last = new Set(S.jeopLast || []);
+  const pick = shuf(ok.filter(c => !last.has(c.n))).concat(shuf(ok.filter(c => last.has(c.n)))).slice(0, 5);
+  S.jeopLast = pick.map(c => c.n);
+  return structuredClone(pick);
+}
+const jcats = () => { const r = runOf('jeop'); if (!r.cats) { r.cats = pickBoard(); save(); } return r.cats; };
 const songs = () => String(S.tune.songs || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => { const m = l.split(/\s+[-–—]\s+/); return { t: m[0], a: m.slice(1).join(' - ') }; });
 
 /* ---------- sound ---------- */
@@ -120,8 +212,8 @@ function pushLive() {
     games: S.games.map(x => ({ t: x.t, type: x.type, w: x.w, pa: x.pa || '', pb: x.pb || '' })),
     bz: { qid: B.qid, open: B.open, who: B.who, locked: B.locked } };
   const host = { at: FEUD.now() };
-  if (g && g.type === 'jeop') { const r = runOf('jeop'); pub.jeop = { p: r.p, used: Object.keys(r.used), clue: r.clue || false, show: !!r.show, cats: S.jeop.map(c => c.n) };
-    if (r.clue) { const c = S.jeop[r.clue.c].c[r.clue.r]; pub.jeop.q = c.q; host.a = c.a; if (r.show) pub.jeop.a = c.a; } }
+  if (g && g.type === 'jeop') { const r = runOf('jeop'); pub.jeop = { p: r.p, used: Object.keys(r.used), clue: r.clue || false, show: !!r.show, cats: jcats().map(c => c.n) };
+    if (r.clue) { const c = jcats()[r.clue.c].c[r.clue.r]; pub.jeop.q = c.q; host.a = c.a; if (r.show) pub.jeop.a = c.a; } }
   if (g && g.type === 'tune') { const r = runOf('tune'), sg = songs()[r.i]; pub.tune = { i: r.i, n: songs().length, p: r.p, rev: !!r.rev, to: +S.tune.to || 5 }; if (sg) { host.t = sg.t; host.ar = sg.a; if (r.rev) Object.assign(pub.tune, { t: sg.t, ar: sg.a }); } }
   if (g && g.type === 'grid') { const r = runOf('grid'); pub.grid = { rows: S.grid.rows, cols: S.grid.cols, cells: r.cells.map(c => c || false), turn: r.turn, sel: r.sel, names: r.names, last: r.last || '' }; }
   R().child('live').set(pub).catch(e => console.error(e));
@@ -211,12 +303,18 @@ function endBar(msg, lead) {
   $('gEnd').innerHTML = `<div class="endbar"><b>${esc(msg)}</b><button class="btn${lead === 0 ? ' ta' : ''}" data-gw="0">Give the point to ${esc(tA())}</button><button class="btn${lead === 1 ? ' tb' : ''}" data-gw="1">Give the point to ${esc(tB())}</button>${g && g.w >= 0 ? `<span class="dim">Point: ${esc(tn(g.w))} ✓</span>` : ''}</div>`;
 }
 $('gEnd').addEventListener('click', e => { const b = e.target.closest('[data-gw]'); if (b) { setWin(S.cur, +b.dataset.gw); renderGame(); } });
+$('gKeys').addEventListener('click', e => {
+  const b = e.target.closest('#jNew'); if (!b) return;
+  const g = game(), r = runOf('jeop');
+  if (Object.keys(r.used).length && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again: new board, scores reset'; setTimeout(() => { if (b.isConnected) { b.textContent = 'New board'; delete b.dataset.armed; } }, 3000); return; }
+  S.run[g.id] = fresh('jeop'); buzzReset(); sync();
+});
 $('backS').onclick = () => { buzzReset(); show('series'); };
 
 /* Jeopardy */
 function renderJeop() {
-  const r = runOf('jeop'), cats = S.jeop;
-  $('gKeys').innerHTML = r.clue ? '<kbd>Space</kbd> buzzers · <kbd>C</kbd> correct · <kbd>W</kbd> wrong · <kbd>Enter</kbd> show answer · <kbd>Esc</kbd> board' : 'Click a clue to open it';
+  const r = runOf('jeop'), cats = jcats();
+  $('gKeys').innerHTML = r.clue ? '<kbd>Space</kbd> buzzers · <kbd>C</kbd> correct · <kbd>W</kbd> wrong · <kbd>Enter</kbd> show answer · <kbd>Esc</kbd> board' : 'Click a clue to open it <button class="btn" id="jNew" style="margin-left:10px">New board</button>';
   if (!r.clue) {
     $('gBody').innerHTML = `<div class="jb" style="--c:${cats.length}">${cats.map(c => `<div class="cat">${esc(c.n)}</div>`).join('')}${[0, 1, 2, 3, 4].map(row => cats.map((c, ci) => { const k = ci + ':' + row, u = r.used[k]; return `<button class="${u ? 'used' : ''}" data-jc="${ci}" data-jr="${row}"${u ? ' tabindex="-1"' : ''}>${u ? '' : (row + 1) * 100}</button>`; }).join('')).join('')}</div>`;
   } else {
@@ -229,7 +327,7 @@ function renderJeop() {
   const all = cats.length * 5, done = Object.keys(r.used).length;
   if (done >= all && !r.clue) { const lead = r.p[0] === r.p[1] ? -1 : r.p[0] > r.p[1] ? 0 : 1; endBar(lead < 0 ? 'Tied!' : `${pn(lead)} wins Jeopardy`, lead); } else $('gEnd').innerHTML = '';
 }
-function jOpenClue(c, row) { const r = runOf('jeop'); if (r.used[c + ':' + row] || !S.jeop[c]) return; r.clue = { c, r: row }; r.show = false; buzzReset(); sync(); }
+function jOpenClue(c, row) { const r = runOf('jeop'); if (r.used[c + ':' + row] || !jcats()[c]) return; r.clue = { c, r: row }; r.show = false; buzzReset(); sync(); }
 function jVal() { const r = runOf('jeop'); return r.clue ? (r.clue.r + 1) * 100 : 0; }
 function jShow() { const r = runOf('jeop'); if (!r.clue) return; r.show = true; r.used[r.clue.c + ':' + r.clue.r] = 1; B.open = false; sync(); }
 function jOk() { const r = runOf('jeop'); if (!r.clue || r.show || B.who < 0) return; r.p[B.who] += jVal(); ding(); jShow(); }
@@ -340,16 +438,16 @@ function renderEdit() {
     <select class="in" data-eg="${i}" data-f="type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${g.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
     <input class="in" data-eg="${i}" data-f="url" value="${esc(g.url || '')}" placeholder="https://… (link games only)"${g.type === 'link' ? '' : ' disabled'}>
     <span style="display:flex;gap:4px"><button class="btn" data-up="${i}" aria-label="Move up">↑</button><button class="btn" data-del="${i}">Remove</button></span></div>`).join('');
-  $('eJ').innerHTML = S.jeop.map((c, ci) => `<div><input class="in" data-jn="${ci}" value="${esc(c.n)}" aria-label="Category" style="font-weight:700">${c.c.map((x, r) => `<label>${(r + 1) * 100}</label><input class="in" data-jq="${ci}:${r}" value="${esc(x.q)}" placeholder="Clue"><input class="in" data-ja="${ci}:${r}" value="${esc(x.a)}" placeholder="Answer" style="font-size:14px;color:#c9d4f2">`).join('')}</div>`).join('');
+  $('eJ').innerHTML = S.jpool.map((c, ci) => `<div><div style="display:flex;gap:6px"><input class="in" data-jn="${ci}" value="${esc(c.n)}" aria-label="Category" style="font-weight:700"><button class="btn" data-jdel="${ci}" aria-label="Remove category">✕</button></div>${c.c.map((x, r) => `<label>${(r + 1) * 100}</label><input class="in" data-jq="${ci}:${r}" value="${esc(x.q)}" placeholder="Clue"><input class="in" data-ja="${ci}:${r}" value="${esc(x.a)}" placeholder="Answer" style="font-size:14px;color:#c9d4f2">`).join('')}</div>`).join('') + `<div style="display:grid;place-items:center"><button class="btn on" id="jAdd">+ Add category</button></div>`;
   $('eGr').value = S.grid.rows.join('\n'); $('eGc').value = S.grid.cols.join('\n');
   $('eT').value = S.tune.songs; $('eTt').value = S.tune.to;
 }
 $('vEdit').addEventListener('input', e => {
   const t = e.target, d = t.dataset;
   if (d.eg != null) { const g = S.games[+d.eg]; g[d.f] = t.value; if (d.f === 'type') { renderEdit(); } }
-  else if (d.jn != null) S.jeop[+d.jn].n = t.value;
-  else if (d.jq != null) { const [c, r] = d.jq.split(':'); S.jeop[+c].c[+r].q = t.value; }
-  else if (d.ja != null) { const [c, r] = d.ja.split(':'); S.jeop[+c].c[+r].a = t.value; }
+  else if (d.jn != null) S.jpool[+d.jn].n = t.value;
+  else if (d.jq != null) { const [c, r] = d.jq.split(':'); S.jpool[+c].c[+r].q = t.value; }
+  else if (d.ja != null) { const [c, r] = d.ja.split(':'); S.jpool[+c].c[+r].a = t.value; }
   else if (t.id === 'eGr' || t.id === 'eGc') { const v = t.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 3); S.grid[t.id === 'eGr' ? 'rows' : 'cols'] = v; }
   else if (t.id === 'eT') S.tune.songs = t.value;
   else if (t.id === 'eTt') S.tune.to = Math.max(1, Math.min(20, +t.value || 5));
@@ -359,6 +457,8 @@ $('vEdit').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.up != null) { const i = +b.dataset.up; if (i > 0) { [S.games[i - 1], S.games[i]] = [S.games[i], S.games[i - 1]]; if (S.cur === i) S.cur--; else if (S.cur === i - 1) S.cur++; } save(); renderEdit(); }
   if (b.dataset.del != null) { if (b.dataset.armed) { const i = +b.dataset.del; S.games.splice(i, 1); if (S.cur === i) S.cur = -1; else if (S.cur > i) S.cur--; save(); renderEdit(); } else { b.dataset.armed = 1; b.textContent = 'Tap again'; setTimeout(() => { b.textContent = 'Remove'; delete b.dataset.armed; }, 3000); } }
+  if (b.dataset.jdel != null) { if (b.dataset.armed) { S.jpool.splice(+b.dataset.jdel, 1); save(); renderEdit(); } else { b.dataset.armed = 1; b.textContent = 'Sure?'; setTimeout(() => { if (b.isConnected) { b.textContent = '✕'; delete b.dataset.armed; } }, 3000); } }
+  if (b.id === 'jAdd') { S.jpool.push({ n: 'New category', c: [0, 1, 2, 3, 4].map(() => ({ q: '', a: '' })) }); save(); renderEdit(); }
   if (b.id === 'addG') { S.games.push({ id: uid(), t: 'Game ' + (S.games.length + 1), type: 'other', pa: '', pb: '', w: -1 }); save(); renderEdit(); }
   if (b.id === 'resetSeries') { if (b.dataset.armed) { S.games.forEach(g => { g.w = -1; g.pa = ''; g.pb = ''; }); S.run = {}; S.cur = -1; save(); b.textContent = 'Results cleared'; delete b.dataset.armed; } else { b.dataset.armed = 1; b.textContent = 'Tap again: clears every result and matchup'; setTimeout(() => { b.textContent = 'Reset results'; delete b.dataset.armed; }, 3000); } }
 });

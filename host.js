@@ -7,6 +7,7 @@ let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
 if (!S || !Array.isArray(S.rounds)) S = { rounds: structuredClone(FEUD.SAMPLE), sample: true, nA: 'Team Naughty', nB: 'Team Nice', sA: 0, sB: 0, cur: 0 };
 S.ansSec = S.ansSec || 15; S.fmSec = S.fmSec || 20; if (!S.fmV) { if (S.fmSec === 30) S.fmSec = 20; S.fmV = 2; } S.code = S.code || FEUD.code(); S.fm = (S.fm || [null, null]).map(r => r ? Object.assign({ revA: [], m: [], dup: [] }, r) : null);
+if ((S.poolV || 0) < 1) { (FEUD.FM_POOL || []).forEach(r => { if (!S.rounds.some(x => x.q === r.q)) S.rounds.push(structuredClone(r)); }); S.poolV = 1; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 const P = { shown: new Set(), x: 0, banked: false };                 // this round's board
@@ -31,7 +32,22 @@ document.addEventListener('pointerdown', () => { try { ac = ac || new (window.Au
 const mainIdx = () => S.rounds.map((r, i) => r.fm ? -1 : i).filter(i => i >= 0);
 const round = () => S.rounds[mainIdx()[S.cur]] || { q: 'Add a round in Edit', a: [] };
 const top8 = r => (r.a || []).filter(x => x.t && x.t.trim()).sort((a, b) => b.p - a.p).slice(0, 8);
-const fmQs = () => S.rounds.filter(r => r.fm).slice(0, 5);
+/* Fast Money pool: every round with "Fast Money" checked. Each game draws 5 at random,
+   avoiding the last game's questions when there are enough to choose from. */
+const fmPool = () => S.rounds.filter(r => r.fm && String(r.q || '').trim());
+function fmPick() {
+  const pool = fmPool(), prev = new Set(S.fmSet || []);
+  const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const pick = shuf(pool.filter(r => !prev.has(r.q))).concat(shuf(pool.filter(r => prev.has(r.q)))).slice(0, 5);
+  S.fmSet = pick.map(r => r.q);
+  save();
+}
+function fmQs() {
+  const pool = fmPool(), want = Math.min(5, pool.length);
+  let qs = (S.fmSet || []).map(q => pool.find(r => r.q === q)).filter(Boolean);
+  if (qs.length !== want && !(S.fm[0] || S.fm[1])) { fmPick(); qs = S.fmSet.map(q => pool.find(r => r.q === q)).filter(Boolean); }
+  return qs;
+}
 const mult = () => +$('mult').value || 1;
 const pot = () => top8(round()).reduce((s, x, i) => s + (P.shown.has(i) ? +x.p || 0 : 0), 0) * mult();
 const pname = pid => (players[pid] && players[pid].name) || 'Someone';
@@ -212,7 +228,7 @@ function fmRender() {
   $('fmTotal').classList.toggle('win', fmTot(S.fm[0]) + fmTot(S.fm[1]) >= 200 && !hide0);
   const live = L.fm && L.fm.phase === 'run', left = live ? Math.max(0, Math.ceil((L.fm.deadline - FEUD.now()) / 1000)) : null;
   const n = L.fm && S.fm[L.fm.k] ? S.fm[L.fm.k].answers.filter(x => x != null).length : 0;
-  $('fmMsg').innerHTML = !qs.length ? 'Check "Fast Money" on 5 rounds in Edit to use them here.'
+  $('fmMsg').innerHTML = !qs.length ? 'Check "Fast Money" on some rounds in Edit to fill the question pool.'
     : L.fm && L.fm.phase === 'ready' ? `<b>${esc(L.fm.name)}</b> is up for Fast Money. <em>${L.fm.secs} seconds on the clock.</em>`
     : live ? `<b>${esc(L.fm.name)}</b> is on the clock${L.fm.host ? '' : ' (answering on their phone)'}… <em>${n}/${qs.length} in</em>`
     : 'Run it from your phone: scan the host code. Or pick a player for typing mode. Click an answer to show it, click again for points.';
@@ -290,7 +306,7 @@ $('fm').addEventListener('click', e => {
 $('fm').addEventListener('change', e => { const t = e.target; if (t.dataset.pk == null) return; S.fm[+t.dataset.pk].pts[+t.dataset.pi] = +t.value || 0; save(); fmRender(); pushLive(); });
 $('fmGo').onclick = () => fmStart(0); $('fmGo2').onclick = () => fmStart(1);
 $('fmStop').onclick = () => { if (L.fm) { if (L.fm.phase === 'ready') L.fm.phase = 'run'; L.fm.deadline = FEUD.now(); fmEnd(); } };
-function fmClear() { if (fmRef) fmRef.off(); S.fm = [null, null]; L.fm = null; L.phase = 'idle'; save(); pushLive(); fmRender(); }
+function fmClear() { if (fmRef) fmRef.off(); S.fm = [null, null]; L.fm = null; L.phase = 'idle'; fmPick(); save(); pushLive(); fmRender(); }   // clearing also deals 5 new questions
 $('fmReset').onclick = fmClear;
 $('fmHostBtn').onclick = () => { S.fmHostHide = !S.fmHostHide; save(); renderHostCode(); };
 

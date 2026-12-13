@@ -6,7 +6,7 @@
 <title>The Series</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <style>
 /* Same studio look as the Feud board: studio blue, marquee gold, team red vs team green. */
 :root{--ta:#d7263d;--tb:#1f9d55}
@@ -150,7 +150,7 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 
 <section id="vEdit" hidden>
   <div class="ecard"><h3>Games</h3><p class="dim" style="margin:0">One point per game. Built-in games run on this screen; link games open in a new tab, then you tap the winner.</p><div id="eGames"></div><div class="row" style="display:flex;gap:8px"><button class="btn on" id="addG">+ Add game</button><button class="btn" id="resetSeries">Reset results</button></div></div>
-  <div class="ecard"><h3>Jeopardy board</h3><p class="dim" style="margin:0">Five categories, five clues each (100 to 500). Write the clue, then the answer.</p><div class="jcat" id="eJ"></div></div>
+  <div class="ecard"><h3>Jeopardy category pool</h3><p class="dim" style="margin:0">Each Jeopardy game picks 5 of these at random, skipping the last game's categories. Five clues each (100 to 500): write the clue, then the answer.</p><div class="jcat" id="eJ"></div></div>
   <div class="three">
     <div class="ecard"><h3>Immaculate Grid</h3><p class="dim" style="margin:0">Rows and columns. A square is claimed by naming someone who fits both. You're the judge.</p><label>Rows (one per line)<textarea class="in" id="eGr" style="min-height:90px"></textarea></label><label>Columns (one per line)<textarea class="in" id="eGc" style="min-height:90px"></textarea></label></div>
     <div class="ecard"><h3>Name That Tune</h3><p class="dim" style="margin:0">One song per line as "Title - Artist". Play them from Spotify; titles stay hidden on the TV until revealed.</p><textarea class="in" id="eT" style="min-height:220px"></textarea><label>First to <input class="in" type="number" min="1" max="20" id="eTt" style="width:80px;display:inline-block"> points wins</label></div>
@@ -160,8 +160,8 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=3"></script>
-<script src="common.js?v=3"></script>
-<script src="series.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="common.js?v=4"></script>
+<script src="series.js?v=4"></script>
 </body>
 </html>
