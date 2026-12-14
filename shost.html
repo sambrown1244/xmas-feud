@@ -7,7 +7,7 @@
 <title>Series Host</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=10">
 <style>
 :root{--ta:#d7263d;--tb:#1f9d55}
 body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;touch-action:manipulation}
@@ -48,8 +48,8 @@ input.t{width:100%;font-size:18px;padding:10px 12px;border-radius:10px;border:2p
 <main id="main"><p class="dim">Loading…</p></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="config.js?v=8"></script>
-<script src="common.js?v=8"></script>
+<script src="config.js?v=10"></script>
+<script src="common.js?v=10"></script>
 <script>
 {
 /* Host remote for the Series: shows the answers, runs the games and gives out points.
@@ -105,6 +105,15 @@ function render() {
       <div class="gr"><div></div>${G.cols.map(c => `<div class="h">${esc(c)}</div>`).join('')}${[0, 1, 2].map(r => `<div class="h">${esc(G.rows[r] || '')}</div>${[0, 1, 2].map(c => { const i = r * 3 + c, x = G.cells[i]; return `<button data-gi="${i}" class="${x ? (x.s ? 'b' : 'a') : ''}${G.sel === i ? ' sel' : ''}"${x ? ' disabled' : ''}>${x ? esc(x.n) : G.sel === i ? '?' : ''}</button>`; }).join('')}`).join('')}</div>
       ${G.sel >= 0 ? `<p class="dim">${esc(G.rows[Math.floor(G.sel / 3)] || '')} + ${esc(G.cols[G.sel % 3] || '')}</p><input class="t" id="gn" placeholder="Who did they name?" autocomplete="off" autocorrect="off" value="${esc(K ? K.n : '')}"><button class="btn on big" data-c="gcheck">Check it</button>${kl ? `<div class="secret"><small>Wikipedia says</small><b style="font-size:20px">${kl}</b></div>` : ''}<div class="g2"><button class="btn green big" data-c="gok">Correct</button><button class="btn red big" data-c="gno">Wrong</button></div>` : '<p class="dim">Tap the square they pick.</p>'}
       <button class="btn" data-c="gturn">Switch turn</button>${G.last ? `<p class="dim">${esc(G.last)}</p>` : ''}${G.names.length ? `<p class="dim">Used: ${G.names.map(esc).join(', ')}</p>` : ''}${pointBtns}${back}`;
+  } else if (L.view === 'game' && g && (g.type === 'kab' || g.type === 'kril') && L.solo) {
+    const O = L.solo, c = O.cur || {}, running = c.phase === 'run', f = c.fb || {};
+    h = `<h2>${g.type === 'kab' ? '💥 Kabloom' : '🦐 Krillion'}</h2>${O.theme ? `<p class="dim">Theme: ${esc(O.theme)}</p>` : ''}
+      ${running ? `<div class="st">${esc(pl(c.k))} · ${g.type === 'kab' ? 'question' : 'word'} ${c.i + 1} of 7</div><div class="q">${esc(c.q)}</div>
+        ${f.t ? `<div class="secret"><small>Last answer</small><b style="font-size:22px">${esc(f.t)}${f.kind === 'ok' ? ' ✓' : f.kind === 'pts' ? ' +' + f.pts : f.kind === 'used' ? ' (already used)' : f.kind === 'no' ? ' ✗ not on the list' : f.kind === 'ask' ? ': does it count?' : ''}</b></div>` : ''}
+        ${(g.type === 'kab' && f.kind === 'no') || (g.type === 'kril' && c.hold) ? `<div class="g2"><button class="btn green big" data-c="sacc">It counts</button>${g.type === 'kril' ? '<button class="btn red big" data-c="srej">Doesn\'t count</button>' : ''}</div>` : ''}
+        <button class="btn" data-c="sstop">End this run</button>`
+      : `<div class="g2">${[0, 1].map(k => O.res[k] ? `<div class="secret"><small>${esc(O.res[k].name)}</small><b>Done</b></div>` : `<button class="btn on big" data-c="sstart" data-k="${k}">Start ${esc(pl(k))}</button>`).join('')}</div><p class="dim">Players type their answers on the TV. The other player steps away.</p>`}
+      ${pointBtns}${back}`;
   } else {
     h = `<h2>Scoreboard</h2><p class="dim">First to ${+L.need || 4}. Tap Play to put a game on the TV, then give the point when it's done.</p>` + (L.games || []).map((x, i) => `<div class="card${i === L.cur ? ' cur' : ''}"><h3><i>${i + 1}</i>${esc(x.t)}${x.w === 0 ? ` <span style="color:#ff8a98">· ${esc(nm(0))} ✓</span>` : x.w === 1 ? ` <span style="color:#6ee7a0">· ${esc(nm(1))} ✓</span>` : ''}</h3>
       <div class="g2"><input class="t" data-pg="${i}" data-s="0" value="${esc(x.pa)}" placeholder="${esc(nm(0))} player"><input class="t" data-pg="${i}" data-s="1" value="${esc(x.pb)}" placeholder="${esc(nm(1))} player"></div>
@@ -127,6 +136,7 @@ main.addEventListener('click', e => {
   else if (d.gi != null) cmd('gsel', { i: +d.gi });
   else if (d.c === 'gcheck') { const n = ($('gn') && $('gn').value) || ''; if ($('gn')) $('gn').blur(); if (n.trim()) cmd('gcheck', { n: n.trim() }); }
   else if (d.c === 'gok' || d.c === 'gno') { const n = ($('gn') && $('gn').value) || ''; if ($('gn')) $('gn').blur(); cmd('gjudge', { ok: d.c === 'gok', n }); }
+  else if (d.c === 'sstart') cmd('sstart', { k: +d.k });
   else if (d.c) cmd(d.c);
 });
 main.addEventListener('change', e => { const t = e.target; if (t.dataset.pg != null) cmd('pl', { g: +t.dataset.pg, s: +t.dataset.s, v: t.value.trim() }); });

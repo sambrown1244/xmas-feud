@@ -126,9 +126,9 @@ const T0 = ['All I Want for Christmas Is You - Mariah Carey', 'Last Christmas - 
   'Feliz Navidad - José Feliciano', 'Mr. Brightside - The Killers', 'Sweet Caroline - Neil Diamond', 'Friends in Low Places - Garth Brooks',
   'Wagon Wheel - Darius Rucker', 'Stick Season - Noah Kahan', 'Don\'t Stop Believin\' - Journey', 'Livin\' on a Prayer - Bon Jovi'].join('\n');
 const G0 = [
-  { t: 'Fast Money', type: 'fm' }, { t: 'Jeopardy', type: 'jeop' }, { t: 'Krillion', type: 'link', url: 'https://krillion.io' },
-  { t: 'Kabloom', type: 'link', url: 'https://kabloom.io' }, { t: 'Immaculate Grid', type: 'grid' }, { t: 'Name That Tune', type: 'tune' }];
-const TYPES = { fm: 'Fast Money', jeop: 'Jeopardy', grid: 'Immaculate Grid', tune: 'Name That Tune', link: 'Link to a website', other: 'Played offline' };
+  { t: 'Fast Money', type: 'fm' }, { t: 'Jeopardy', type: 'jeop' }, { t: 'Krillion', type: 'kril' },
+  { t: 'Kabloom', type: 'kab' }, { t: 'Immaculate Grid', type: 'grid' }, { t: 'Name That Tune', type: 'tune' }];
+const TYPES = { kab: 'Kabloom (on the TV)', kril: 'Krillion (on the TV)', fm: 'Fast Money', jeop: 'Jeopardy', grid: 'Immaculate Grid', tune: 'Name That Tune', link: 'Link to a website', other: 'Played offline' };
 
 /* ---------- state ---------- */
 let S;
@@ -136,6 +136,7 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
 if (!S || !Array.isArray(S.games)) S = {};
 S.nA = S.nA || ''; S.nB = S.nB || '';
 S.games = S.games || G0.map(g => Object.assign({ id: uid(), pa: '', pb: '', w: -1 }, g));
+S.games.forEach(g => { if (g.type === 'link' && /krillion\.io/i.test(g.url || '')) { g.type = 'kril'; delete g.url; } if (g.type === 'link' && /kabloom\.io/i.test(g.url || '')) { g.type = 'kab'; delete g.url; } });
 /* Jeopardy category pool (older saves kept their 5 edited categories in S.jeop) */
 S.jpool = S.jpool || structuredClone(S.jeop || J0); delete S.jeop;
 if ((S.jpoolV || 0) < 1) { J1.forEach(c => { if (!S.jpool.some(x => x.n === c.n)) S.jpool.push(structuredClone(c)); }); S.jpoolV = 1; }
@@ -160,6 +161,8 @@ function fresh(type) {
   if (type === 'jeop') return { type, cats: pickBoard(), used: {}, p: [0, 0], clue: null, show: false };
   if (type === 'grid') return Object.assign({ type, cells: Array(9).fill(null), turn: 0, sel: -1, names: [], last: '', chk: null }, pickGrid());
   if (type === 'fm') return { type, qs: fmPickQs(), res: [null, null], cur: null };
+  if (type === 'kab') return { type, theme: pickKab(), res: [null, null], cur: null };
+  if (type === 'kril') return { type, prompts: pickKril(), res: [null, null], cur: null };
   if (type === 'tune') { S.tuneLast = (S.tunePlayed && S.tunePlayed.length) ? S.tunePlayed : (S.tuneLast || []); S.tunePlayed = []; return { type, i: 0, p: [0, 0], rev: false, order: tuneOrder(songs()) }; }
   return { type };
 }
@@ -216,6 +219,7 @@ function pushLive() {
   if (g && g.type === 'jeop') { const r = runOf('jeop'); pub.jeop = { p: r.p, used: Object.keys(r.used), clue: r.clue || false, show: !!r.show, cats: jcats().map(c => c.n) };
     if (r.clue) { const c = jcats()[r.clue.c].c[r.clue.r]; pub.jeop.q = c.q; host.a = c.a; if (r.show) pub.jeop.a = c.a; } }
   if (g && g.type === 'tune') { const r = runOf('tune'), sg = curSong(r); pub.tune = { i: r.i, n: songs().length, p: r.p, rev: !!r.rev, to: +S.tune.to || 5 }; if (sg) { host.t = sg.t; host.ar = sg.a; if (r.rev) Object.assign(pub.tune, { t: sg.t, ar: sg.a }); } }
+  if (g && isSolo(g.type)) { const r = runOf(g.type), c = r.cur; pub.solo = { type: g.type, theme: g.type === 'kab' ? r.theme.n : '', res: r.res.map(x => x ? { name: x.name, score: x.score } : false), cur: c ? { k: c.k, i: c.i, phase: c.phase, hold: !!c.hold, fb: c.fb || false, q: c.phase === 'run' ? (g.type === 'kab' ? r.theme.qs[c.i].q : r.prompts[c.i].p) : '' } : false }; }
   if (g && g.type === 'grid') { const r = gridBoard(runOf('grid')); pub.grid = { sport: r.sport || '', rows: r.rows.map(x => x.n), cols: r.cols.map(x => x.n), cells: r.cells.map(c => c || false), turn: r.turn, sel: r.sel, names: r.names, last: r.last || '', chk: r.chk ? { n: r.chk.n, st: r.chk.st, title: r.chk.title || '', pts: r.chk.pts || 0, r: !!r.chk.r, c: !!r.chk.c } : false }; }
   R().child('live').set(pub).catch(e => console.error(e));
   db.ref('games/' + S.code).child('live').set(fmLive()).catch(() => {});
@@ -294,6 +298,7 @@ function renderGame() {
   else if (g.type === 'grid') renderGrid();
   else if (g.type === 'tune') renderTune();
   else if (g.type === 'fm') renderFM();
+  else if (isSolo(g.type)) renderSolo();
 }
 /* a QR code as an image, drawn once per link and reused */
 const qrCache = {};
@@ -498,12 +503,120 @@ function tOk() { const r = runOf('tune'); if (r.rev || B.who < 0) return; r.p[B.
 function tNo() { const r = runOf('tune'); if (r.rev || B.who < 0) return; buzzSnd(); if (buzzWrong() === 'both') tRev(); else { setTimeout(() => clipPlay(false), 700); sync(); } }
 function tNext() { const r = runOf('tune'); clipStop(); if (r.i < songs().length) r.i++; r.rev = false; buzzReset(); sync(); loadClip(); }
 
+/* ---------- Kabloom and Krillion, played on the TV ----------
+   The real sites only allow one play a day, so these are house versions with our own questions.
+   Head to head like Fast Money: one player at a time types on the TV (the other waits out of sight).
+   Kabloom: one theme, 7 questions, 25-second fuse each, no answer used twice; time running out = KABOOM.
+            Most questions cleared wins (seconds left breaks a tie).
+   Krillion: 7 word-association prompts, one answer each, 20 seconds; obvious 10, good 30, deep cut 60;
+            the host can accept an unlisted answer for 50. Most points wins. */
+const KAB_SECS = 25, KRIL_SECS = 20, KRIL_PTS = [10, 30, 60], KRIL_OK = 50;
+function pickKab() { const all = window.KAB_THEMES || []; const c = shuf(all.filter(t => t.n !== S.kabLast)).concat(all.filter(t => t.n === S.kabLast))[0]; S.kabLast = c && c.n; return structuredClone(c); }
+function pickKril() { const all = window.KRIL_PROMPTS || [], last = new Set(S.krilLast || []); const p = shuf(all.filter(x => !last.has(x.p))).concat(shuf(all.filter(x => last.has(x.p)))).slice(0, 7); S.krilLast = p.map(x => x.p); return structuredClone(p); }
+const isSolo = t => t === 'kab' || t === 'kril';
+const soloN = r => r.type === 'kab' ? r.theme.qs.length : r.prompts.length;
+const soloSecs = r => r.type === 'kab' ? KAB_SECS : KRIL_SECS;
+const soloRun = () => { const g = game(); return g && isSolo(g.type) ? runOf(g.type) : null; };
+const boom = () => { tone(90, .9, 'sawtooth', .35); tone(60, 1.2, 'square', .3, .05); };
+function soloStart(k) {
+  const r = soloRun(); if (!r || (r.cur && r.cur.phase === 'run') || r.res[k]) return;
+  r.res[k] = { name: pn(k), ans: [], score: 0, left: 0, kaboom: -1 };
+  r.cur = { k, i: 0, deadline: FEUD.now() + soloSecs(r) * 1000, phase: 'run', used: [], fb: null, hold: false };
+  tone(660, .15, 'square', .2); tone(990, .3, 'square', .2, .15);
+  sync();
+}
+function soloNext() {
+  const r = soloRun(), c = r.cur; c.i++; c.hold = false;
+  if (c.i >= soloN(r)) soloFinish(); else { c.deadline = FEUD.now() + soloSecs(r) * 1000; sync(); }
+}
+function soloFinish() { const r = soloRun(); r.cur.phase = 'done'; tone(523, .6, 'triangle', .3); sync(); }
+function kabRight(t) {
+  const r = soloRun(), c = r.cur, res = r.res[c.k], left = Math.max(0, Math.ceil((c.deadline - FEUD.now()) / 1000));
+  res.ans[c.i] = { t, ok: true, left }; res.score++; res.left += left; c.used.push(t); c.fb = { kind: 'ok', t }; ding(); soloNext();
+}
+function krilScore(t, pts, tier) {
+  const r = soloRun(), c = r.cur, res = r.res[c.k];
+  res.ans[c.i] = { t, pts, tier }; res.score += pts; c.fb = { kind: 'pts', t, pts, tier };
+  if (pts >= 60) { ding(); setTimeout(ding, 180); } else if (pts > 0) ding(); else buzzSnd();
+  soloNext();
+}
+function soloSubmit(text) {
+  const r = soloRun(), c = r && r.cur; text = String(text || '').trim().slice(0, 60);
+  if (!c || c.phase !== 'run' || c.hold || !text) return;
+  if (r.type === 'kab') {
+    const q = r.theme.qs[c.i], m = FEUD.match(text, q.a.map(t => ({ t }))), canon = m.i >= 0 ? q.a[m.i] : null;
+    const used = c.used.some(u => nrm(u) === nrm(canon || text) || (canon == null && FEUD.match(text, [{ t: u }]).i === 0));
+    if (canon && !used) return kabRight(canon);
+    c.fb = { kind: used ? 'used' : 'no', t: text }; buzzSnd(); sync();
+  } else {
+    const p = r.prompts[c.i]; let tier = -1, word = '';
+    p.tiers.forEach((ws, ti) => { if (tier >= 0) return; const m = FEUD.match(text, ws.map(t => ({ t }))); if (m.i >= 0) { tier = ti; word = ws[m.i]; } });
+    if (tier >= 0) return krilScore(word, KRIL_PTS[tier], tier);
+    c.hold = true; c.holdMs = Math.max(0, c.deadline - FEUD.now()); c.fb = { kind: 'ask', t: text }; tone(500, .15, 'triangle', .2); sync();
+  }
+}
+/* host calls: accept an answer that isn't on our list, or reject it */
+function soloAccept() {
+  const r = soloRun(), c = r && r.cur; if (!c || c.phase !== 'run' || !c.fb) return;
+  if (r.type === 'kab' && c.fb.kind === 'no') kabRight(c.fb.t);
+  if (r.type === 'kril' && c.hold) krilScore(c.fb.t, KRIL_OK, 3);
+}
+function soloReject() { const r = soloRun(), c = r && r.cur; if (r && r.type === 'kril' && c && c.hold) krilScore(c.fb.t, 0, -1); }
+function soloStop() { const r = soloRun(); if (r && r.cur && r.cur.phase === 'run') soloFinish(); }
+setInterval(() => {
+  if (view !== 'game') return;
+  const r = soloRun(), c = r && r.cur; if (!c || c.phase !== 'run' || c.hold) return;
+  const left = c.deadline - FEUD.now(), secs = soloSecs(r);
+  const fuse = $('fuse'), num = $('fuseN');
+  if (fuse) fuse.style.width = Math.max(0, Math.min(100, left / (secs * 10))) + '%';
+  if (num) { const s = Math.max(0, Math.ceil(left / 1000)); if (num.textContent !== String(s)) { num.textContent = s; if (s <= 5 && s > 0) tone(1200, .05, 'square', .08); } }
+  if (left > 0) return;
+  if (r.type === 'kab') { r.res[c.k].kaboom = c.i; c.fb = { kind: 'boom' }; boom(); soloFinish(); }
+  else { r.res[c.k].ans[c.i] = { t: '', pts: 0, tier: -1 }; c.fb = { kind: 'time' }; buzzSnd(); soloNext(); }
+}, 100);
+function renderSolo() {
+  const g = game(), r = runOf(g.type), c = r.cur, kab = r.type === 'kab', n = soloN(r);
+  const running = c && c.phase === 'run', hideA = (k) => running && c.k !== k;   // nobody sees the other's run while it's going
+  const bothDone = r.res[0] && r.res[1] && !running;
+  $('gKeys').innerHTML = kab ? `Theme: <b style="color:var(--gold)">${esc(r.theme.n)}</b> · type the answer, press Enter · no answer twice` : 'One answer per word · obvious 10 · good 30 · deep cut 60';
+  const inEl = $('sIn'), keep = inEl ? inEl.value : '', hadFocus = inEl && document.activeElement === inEl;
+  let body = '';
+  if (running) {
+    const q = kab ? r.theme.qs[c.i].q : r.prompts[c.i].p, left = Math.max(0, Math.ceil((c.hold ? c.holdMs : c.deadline - FEUD.now()) / 1000));
+    const f = c.fb, fb = !f ? '' : f.kind === 'ok' ? `✓ ${esc(f.t)}` : f.kind === 'pts' ? (f.pts ? `${f.tier === 2 ? '🔥 Deep cut! ' : f.tier === 3 ? 'Accepted: ' : ''}${esc(f.t)} +${f.pts}` : `${esc(f.t)}: no points`) : f.kind === 'used' ? `✗ ${esc(f.t)}: already used!` : f.kind === 'no' ? `✗ ${esc(f.t)}: not on the list` : f.kind === 'ask' ? `"${esc(f.t)}" isn't on our list. Host: does it count?` : f.kind === 'time' ? 'Time! No points.' : '';
+    body = `<div class="tune" style="gap:14px"><div class="no">${esc(r.res[c.k].name)} · ${kab ? 'QUESTION' : 'WORD'} ${c.i + 1} OF ${n}</div>
+      <div class="tt" style="font-size:clamp(34px,5vw,76px);text-wrap:balance">${esc(q)}</div>
+      <div style="width:min(900px,90%);height:18px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden;position:relative"><div id="fuse" style="height:100%;width:${Math.min(100, left / soloSecs(r) * 100)}%;background:linear-gradient(90deg,#f6c445,#ff6b2c);transition:width .1s linear"></div></div>
+      <div style="font-family:Anton;font-size:44px" id="fuseN">${left}</div>
+      <input class="in" id="sIn" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type the answer, press Enter" style="max-width:700px;font-size:32px;text-align:center"${c.hold ? ' disabled' : ''}>
+      <div style="font-size:clamp(20px,2.2vw,30px);font-weight:700;min-height:1.4em;color:${f && (f.kind === 'ok' || (f.kind === 'pts' && f.pts)) ? '#6ee7a0' : f && f.kind === 'ask' ? 'var(--gold)' : '#ff8a98'}">${fb}</div></div>
+      <div class="status" style="margin-top:12px"><span class="sp">${kab && c.used.length ? 'Used: ' + c.used.map(esc).join(', ') : kab ? 'No answer can be used twice. If the fuse runs out: KABOOM.' : 'Rarer answers score more.'}</span>
+      ${kab && f && f.kind === 'no' ? '<button class="btn green" id="sAcc">It counts</button>' : ''}${!kab && c.hold ? `<button class="btn green" id="sAcc">Counts (+${KRIL_OK})</button><button class="btn red" id="sRej">Doesn't count</button>` : ''}<button class="btn" id="sStop">End run</button></div>`;
+  } else {
+    const card = k => { const res = r.res[k]; return `<div class="ecard" style="flex:1;min-width:280px"><h3 style="color:${k ? '#6ee7a0' : '#ff8a98'}">${esc(res ? res.name : pn(k))}</h3>${!res ? `<button class="btn on big" data-ss="${k}" style="min-height:70px;font-size:24px">Start ${esc(pn(k))}</button><p class="dim" style="margin:0">${k === 1 && !r.res[0] ? 'Player 1 goes first.' : 'The other player should step away.'}</p>`
+      : !bothDone ? `<p style="margin:0;font-size:22px">Done ✓ <span class="dim">(score hidden until both play)</span></p>`
+      : `${(kab ? r.theme.qs : r.prompts).map((x, i) => { const a = res.ans[i]; return `<div style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:4px 0"><span class="dim">${esc(kab ? x.q : x.p)}</span><b>${a ? (a.t ? esc(a.t) : '—') + (kab ? (a.ok ? ' ✓' : '') : ` · ${a.pts}`) : kab && res.kaboom === i ? '💥 KABOOM' : '—'}</b></div>`; }).join('')}<div style="font-family:Anton;font-size:36px;color:var(--gold);text-align:right">${res.score}${kab ? ` / ${n}` : ''}</div>`}</div>`; };
+    const boomNow = c && c.fb && c.fb.kind === 'boom';
+    body = `${boomNow ? '<div style="text-align:center;font-family:Anton;font-size:clamp(60px,10vw,140px);color:#ff6b2c;text-shadow:0 0 40px rgba(255,107,44,.8)">💥 KABOOM</div>' : ''}<div style="display:flex;gap:16px;flex-wrap:wrap">${card(0)}${card(1)}</div>`;
+  }
+  $('gBody').innerHTML = body;
+  const sc = k => !r.res[k] ? 0 : bothDone || (running && c.k === k) ? r.res[k].score : '?';   // scores stay hidden until both have played
+  pods([sc(0), sc(1)], { keys: false, turn: running ? c.k : -1 });
+  if (bothDone) {
+    const A = r.res[0], B2 = r.res[1], lead = A.score !== B2.score ? (A.score > B2.score ? 0 : 1) : kab && A.left !== B2.left ? (A.left > B2.left ? 0 : 1) : -1;
+    endBar(lead < 0 ? `Tied ${A.score}-${B2.score}!` : `${(lead ? B2 : A).name} wins ${g.t}, ${Math.max(A.score, B2.score)}-${Math.min(A.score, B2.score)}${A.score === B2.score ? ' (more time left)' : ''}`, lead);
+  } else $('gEnd').innerHTML = '';
+  const ni = $('sIn'); if (ni) { if (keep && !(c && c.fb && (c.fb.kind === 'ok' || c.fb.kind === 'pts'))) ni.value = keep; if (!ni.disabled) setTimeout(() => ni.focus(), 20); else if (hadFocus) ni.blur(); }
+}
+$('gBody').addEventListener('keydown', e => { if (e.target.id === 'sIn' && e.key === 'Enter') { e.preventDefault(); const v = e.target.value; e.target.value = ''; soloSubmit(v); } });
+$('gBody').addEventListener('click', e => { const b = e.target.closest('[data-ss]'); if (b) soloStart(+b.dataset.ss); });
+
 /* clicks and keys inside a game */
 $('gBody').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   if (b.dataset.jc != null) return jOpenClue(+b.dataset.jc, +b.dataset.jr);
   if (b.dataset.gi != null) return gSel(+b.dataset.gi);
-  ({ jOpen: buzzOpen, jOk, jNo, jShow, jBack, gOk: () => gJudge(true, $('gName').value), gNo: () => gJudge(false, $('gName').value), gChk: () => gCheck($('gName').value), gTurn, tOpen, tReplay, tOk, tNo, tRev, tNext }[b.id] || (() => {}))();
+  ({ jOpen: buzzOpen, jOk, jNo, jShow, jBack, gOk: () => gJudge(true, $('gName').value), gNo: () => gJudge(false, $('gName').value), gChk: () => gCheck($('gName').value), gTurn, tOpen, tReplay, tOk, tNo, tRev, tNext, sAcc: soloAccept, sRej: soloReject, sStop: soloStop }[b.id] || (() => {}))();
 });
 $('gBody').addEventListener('keydown', e => { if (e.target.id === 'gName' && e.key === 'Enter') { e.preventDefault(); const r = runOf('grid'); if (r.chk && r.chk.n === e.target.value.trim() && r.chk.st !== 'busy') gJudge(r.chk.st === 'yes' || r.chk.st === 'manual' || r.chk.st === 'err', e.target.value); else gCheck(e.target.value); } });
 document.addEventListener('keydown', e => {
@@ -532,6 +645,10 @@ function attachCmds() {
       case 'gcheck': gCheck(c.n); break;
       case 'gnew': gNew(); break;
       case 'resetAll': resetAll(); break;
+      case 'sstart': soloStart(c.k === 1 ? 1 : 0); break;
+      case 'sacc': soloAccept(); break;
+      case 'srej': soloReject(); break;
+      case 'sstop': soloStop(); break;
       case 'gameReset': gameReset(); break;
       case 'jclue': jOpenClue(c.c, c.r); break;
       case 'ok': if (g && g.type === 'jeop') jOk(); else if (g && g.type === 'tune') tOk(); break;
@@ -722,7 +839,7 @@ function resetAll() {
 }
 /* just the game on screen: fresh board, scores to zero, its point taken back */
 function gameReset() {
-  const g = game(); if (!g || !['jeop', 'grid', 'tune', 'fm'].includes(g.type)) return;
+  const g = game(); if (!g || !['jeop', 'grid', 'tune', 'fm', 'kab', 'kril'].includes(g.type)) return;
   buzzReset(); clipStop(); if (g.type === 'fm') fmDetach();
   S.run[g.id] = fresh(g.type); g.w = -1;
   sync(); if (g.type === 'tune') loadClip();
@@ -738,6 +855,6 @@ $('tEdit').onclick = () => show('edit');
 $('fsBtn').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
 attachCmds(); attachFmCmds();
 const g0 = game();
-show(g0 && ['jeop', 'grid', 'tune', 'fm'].includes(g0.type) && location.hash === '#game' ? 'game' : 'series');
+show(g0 && ['jeop', 'grid', 'tune', 'fm', 'kab', 'kril'].includes(g0.type) && location.hash === '#game' ? 'game' : 'series');
 fmResume();
 }
