@@ -6,7 +6,7 @@
 <title>The Series</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 <style>
 /* Same studio look as the Feud board: studio blue, marquee gold, team red vs team green. */
 :root{--ta:#d7263d;--tb:#1f9d55}
@@ -168,17 +168,17 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
   <div class="ecard"><h3>Jeopardy category pool</h3><p class="dim" style="margin:0">Each Jeopardy game picks 5 of these at random, skipping the last game's categories. Five clues each (100 to 500): write the clue, then the answer.</p><div class="jcat" id="eJ"></div></div>
   <div class="three">
     <div class="ecard"><h3>Immaculate Grid</h3><p class="dim" style="margin:0">Each game deals a random grid of teams from one sport (a different sport than last time). Answers are checked on Wikipedia, and rarer players score more.</p><div style="display:flex;gap:14px;flex-wrap:wrap"><label><input type="checkbox" id="gs_mlb"> ⚾ Baseball</label><label><input type="checkbox" id="gs_nba"> 🏀 Basketball</label><label><input type="checkbox" id="gs_nfl"> 🏈 Football</label></div><label><input type="checkbox" id="gCustom"> Use my own rows and columns instead (you judge, no rarity):</label><label>Rows (one per line)<textarea class="in" id="eGr" style="min-height:90px"></textarea></label><label>Columns (one per line)<textarea class="in" id="eGc" style="min-height:90px"></textarea></label></div>
-    <div class="ecard"><h3>Name That Tune</h3><p class="dim" style="margin:0">One song per line as "Title - Artist". The TV plays a 30-second Apple Music clip of each, in a new random order every game.</p><textarea class="in" id="eT" style="min-height:220px"></textarea><label>First to <input class="in" type="number" min="1" max="20" id="eTt" style="width:80px;display:inline-block"> points wins</label></div>
+    <div class="ecard"><h3>Name That Tune</h3><p class="dim" style="margin:0">One song per line as "Title - Artist". The TV plays a 30-second Apple Music clip of each in random order, and no song repeats until the whole list has been played.</p><textarea class="in" id="eT" style="min-height:220px"></textarea><label>First to <input class="in" type="number" min="1" max="20" id="eTt" style="width:80px;display:inline-block"> points wins</label></div>
   </div>
 </section>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=10"></script>
-<script src="common.js?v=10"></script>
-<script src="teams.js?v=10"></script>
-<script src="tvgames.js?v=10"></script>
-<script src="series.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="common.js?v=11"></script>
+<script src="teams.js?v=11"></script>
+<script src="songs.js?v=11"></script>
+<script src="series.js?v=11"></script>
 </body>
 </html>

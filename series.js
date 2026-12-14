@@ -126,9 +126,9 @@ const T0 = ['All I Want for Christmas Is You - Mariah Carey', 'Last Christmas - 
   'Feliz Navidad - José Feliciano', 'Mr. Brightside - The Killers', 'Sweet Caroline - Neil Diamond', 'Friends in Low Places - Garth Brooks',
   'Wagon Wheel - Darius Rucker', 'Stick Season - Noah Kahan', 'Don\'t Stop Believin\' - Journey', 'Livin\' on a Prayer - Bon Jovi'].join('\n');
 const G0 = [
-  { t: 'Fast Money', type: 'fm' }, { t: 'Jeopardy', type: 'jeop' }, { t: 'Krillion', type: 'kril' },
-  { t: 'Kabloom', type: 'kab' }, { t: 'Immaculate Grid', type: 'grid' }, { t: 'Name That Tune', type: 'tune' }];
-const TYPES = { kab: 'Kabloom (on the TV)', kril: 'Krillion (on the TV)', fm: 'Fast Money', jeop: 'Jeopardy', grid: 'Immaculate Grid', tune: 'Name That Tune', link: 'Link to a website', other: 'Played offline' };
+  { t: 'Fast Money', type: 'fm' }, { t: 'Jeopardy', type: 'jeop' }, { t: 'Krillion', type: 'link', url: 'https://krillion.io' },
+  { t: 'Kabloom', type: 'link', url: 'https://kabloom.io' }, { t: 'Immaculate Grid', type: 'grid' }, { t: 'Name That Tune', type: 'tune' }];
+const TYPES = { fm: 'Fast Money', jeop: 'Jeopardy', grid: 'Immaculate Grid', tune: 'Name That Tune', link: 'Link to a website', other: 'Played offline' };
 
 /* ---------- state ---------- */
 let S;
@@ -136,12 +136,18 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
 if (!S || !Array.isArray(S.games)) S = {};
 S.nA = S.nA || ''; S.nB = S.nB || '';
 S.games = S.games || G0.map(g => Object.assign({ id: uid(), pa: '', pb: '', w: -1 }, g));
-S.games.forEach(g => { if (g.type === 'link' && /krillion\.io/i.test(g.url || '')) { g.type = 'kril'; delete g.url; } if (g.type === 'link' && /kabloom\.io/i.test(g.url || '')) { g.type = 'kab'; delete g.url; } });
+S.games.forEach(g => { if (g.type === 'kril') { g.type = 'link'; g.url = 'https://krillion.io'; } if (g.type === 'kab') { g.type = 'link'; g.url = 'https://kabloom.io'; } });
 /* Jeopardy category pool (older saves kept their 5 edited categories in S.jeop) */
 S.jpool = S.jpool || structuredClone(S.jeop || J0); delete S.jeop;
 if ((S.jpoolV || 0) < 1) { J1.forEach(c => { if (!S.jpool.some(x => x.n === c.n)) S.jpool.push(structuredClone(c)); }); S.jpoolV = 1; }
 S.grid = S.grid || structuredClone(GR0);
-S.tune = S.tune || { songs: T0, to: 5 };
+S.tune = S.tune || { songs: window.TUNE_SONGS || T0, to: 7 };
+if ((S.tuneV || 0) < 2 && window.TUNE_SONGS) {
+  const have = new Set(String(S.tune.songs || '').split(/\r?\n/).map(l => l.trim().toLowerCase()).filter(Boolean));
+  const add = TUNE_SONGS.split('\n').filter(l => l.trim() && !have.has(l.trim().toLowerCase()));
+  S.tune.songs = [String(S.tune.songs || '').trim(), ...add].filter(Boolean).join('\n');
+  S.tune.to = 7; S.tuneV = 2;
+}
 S.run = S.run || {};
 if (S.cur == null) S.cur = -1;
 if (!S.code) { try { S.code = JSON.parse(localStorage.getItem('xmas-feud-host-v2')).code; } catch (e) {} S.code = S.code || FEUD.code(); }
@@ -163,7 +169,7 @@ function fresh(type) {
   if (type === 'fm') return { type, qs: fmPickQs(), res: [null, null], cur: null };
   if (type === 'kab') return { type, theme: pickKab(), res: [null, null], cur: null };
   if (type === 'kril') return { type, prompts: pickKril(), res: [null, null], cur: null };
-  if (type === 'tune') { S.tuneLast = (S.tunePlayed && S.tunePlayed.length) ? S.tunePlayed : (S.tuneLast || []); S.tunePlayed = []; return { type, i: 0, p: [0, 0], rev: false, order: tuneOrder(songs()) }; }
+  if (type === 'tune') return { type, i: 0, p: [0, 0], rev: false, order: tuneOrder(songs()) };
   return { type };
 }
 /* pick 5 categories for a new Jeopardy board, skipping last game's when the pool allows */
@@ -321,7 +327,7 @@ function endBar(msg, lead) {
   const g = game();
   $('gEnd').innerHTML = `<div class="endbar"><b>${esc(msg)}</b><button class="btn${lead === 0 ? ' ta' : ''}" data-gw="0">Give the point to ${esc(tA())}</button><button class="btn${lead === 1 ? ' tb' : ''}" data-gw="1">Give the point to ${esc(tB())}</button>${g && g.w >= 0 ? `<span class="dim">Point: ${esc(tn(g.w))} ✓</span>` : ''}</div>`;
 }
-$('gEnd').addEventListener('click', e => { const b = e.target.closest('[data-gw]'); if (b) { setWin(S.cur, +b.dataset.gw); renderGame(); } });
+$('gEnd').addEventListener('click', e => { if (e.target.closest('#tRound')) { const g = game(); clipStop(); buzzReset(); S.run[g.id] = fresh('tune'); sync(); loadClip(); return; } const b = e.target.closest('[data-gw]'); if (b) { setWin(S.cur, +b.dataset.gw); renderGame(); } });
 $('gKeys').addEventListener('click', e => {
   if (e.target.closest('#gNew')) return gNew();
   const b = e.target.closest('#jNew'); if (!b) return;
@@ -454,7 +460,8 @@ const songKey = sg => (sg.t + ' - ' + sg.a).toLowerCase();
 S.pv = S.pv || {};
 function curSong(r) { const list = songs(); if (!r.order || r.order.length !== list.length) r.order = tuneOrder(list); return list[r.order[r.i]]; }
 function tuneOrder(list) {
-  const last = new Set(S.tuneLast || []), idx = list.map((_, i) => i);
+  let hist = S.tuneHist || []; if (list.length && list.every(sg => hist.includes(songKey(sg)))) hist = S.tuneHist = [];   // everything played: start over
+  const last = new Set(hist), idx = list.map((_, i) => i);
   return shuf(idx.filter(i => !last.has(songKey(list[i])))).concat(shuf(idx.filter(i => last.has(songKey(list[i])))));
 }
 async function preview(sg) {
@@ -463,7 +470,9 @@ async function preview(sg) {
     const j = await fetch('https://itunes.apple.com/search?entity=song&limit=8&country=US&term=' + encodeURIComponent(sg.t + ' ' + sg.a)).then(x => x.json());
     const res = (j.results || []).filter(x => x.previewUrl);
     const want = nrm(sg.a), wantT = nrm(sg.t);
-    const hit = res.find(x => want && nrm(x.artistName).includes(want.slice(0, 6)) && nrm(x.trackName).startsWith(wantT.slice(0, 6))) || res.find(x => want && nrm(x.artistName).includes(want.slice(0, 6))) || res[0];
+    const art = x => want && nrm(x.artistName).includes(want.slice(0, 6)), alt = x => /remix|live|karaoke|instrumental|acoustic|sped up|slowed|cover/i.test(x.trackName + ' ' + (x.collectionName || ''));
+    const hit = res.find(x => art(x) && nrm(x.trackName) === wantT && !alt(x)) || res.find(x => art(x) && nrm(x.trackName).startsWith(wantT.slice(0, 6)) && !alt(x))
+      || res.find(x => art(x) && nrm(x.trackName).startsWith(wantT.slice(0, 6))) || res.find(art) || res[0];
     S.pv[k] = hit ? { url: hit.previewUrl, art: (hit.artworkUrl100 || '').replace('100x100', '600x600'), t: hit.trackName, a: hit.artistName } : { none: true };
   } catch (e) { return { err: true }; }
   save(); return S.pv[k];
@@ -493,9 +502,9 @@ function renderTune() {
   $('gBody').innerHTML = `<div class="tune"><div class="no">SONG ${Math.min(r.i + 1, list.length)} OF ${list.length} · FIRST TO ${to}</div>${r.rev && sg ? `${p && p.art ? `<img src="${esc(p.art)}" alt="" style="width:clamp(140px,18vw,240px);aspect-ratio:1;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.5)">` : ''}<div class="tt">${esc(sg.t)}</div><div class="ar">${esc(sg.a)}</div>` : `<div class="note"${aud.paused ? ' style="animation:none;opacity:.6"' : ''}>🎵</div>`}</div>
     <div class="status" style="margin-top:12px"><span class="sp">${st}${clip && st !== clip && !r.rev ? ` <span class="dim" style="font-size:16px">${clip}</span>` : ''}</span>${won >= 0 ? '' : r.rev || !sg ? `<button class="btn" id="tReplay"${p && p.url ? '' : ' disabled'}>Replay</button><button class="btn on" id="tNext"${sg ? '' : ' disabled'}>Next song</button>` : `<button class="btn on" id="tOpen"${B.open || B.who >= 0 ? ' disabled' : ''}>${p && p.url ? '▶ Play' : 'Open buzzers'}</button><button class="btn" id="tReplay"${p && p.url ? '' : ' disabled'}>Replay</button><button class="btn green" id="tOk"${B.who < 0 ? ' disabled' : ''}>Correct</button><button class="btn red" id="tNo"${B.who < 0 ? ' disabled' : ''}>Wrong</button><button class="btn" id="tRev">Reveal</button>`}</div>`;
   pods(r.p);
-  if (won >= 0) endBar(`${pn(won)} wins Name That Tune!`, won); else $('gEnd').innerHTML = '';
+  if (won >= 0) { endBar(`${pn(won)} wins Name That Tune!`, won); $('gEnd').querySelector('.endbar').insertAdjacentHTML('beforeend', '<button class="btn on" id="tRound">Play another round</button>'); } else $('gEnd').innerHTML = '';
 }
-function played() { const r = runOf('tune'), sg = curSong(r); if (!sg) return; S.tunePlayed = S.tunePlayed || []; if (!S.tunePlayed.includes(songKey(sg))) S.tunePlayed.push(songKey(sg)); }
+function played() { const r = runOf('tune'), sg = curSong(r); if (!sg) return; S.tuneHist = S.tuneHist || []; if (!S.tuneHist.includes(songKey(sg))) { S.tuneHist.push(songKey(sg)); save(); } }
 function tOpen() { const r = runOf('tune'); if (r.rev || B.open || B.who >= 0) return; buzzOpen(); clipPlay(false); played(); }
 function tReplay() { clipPlay(true); }
 function tRev() { const r = runOf('tune'); r.rev = true; B.open = false; played(); clipPlay(false); sync(); }
