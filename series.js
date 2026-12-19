@@ -790,7 +790,7 @@ $('vEdit').addEventListener('click', e => {
    Each player answers the same 5 questions (20 seconds each, no duplicate rule); higher total wins the point.
    The host runs it from remote.html, which talks to this page over games/<code>/live, /cmd and /fma
    (the same protocol the old Feud board used). Questions come from the Fast Money pool. */
-const FKEY = 'xmas-feud-host-v2';
+const FKEY = 'xmas-feud-host-v2', FM_SECS = 40;   // seconds per player
 const top8 = r => (r.a || []).filter(x => x.t && String(x.t).trim()).sort((a, b) => b.p - a.p).slice(0, 8);
 function fmPoolAll() {
   let rounds = null;
@@ -834,10 +834,10 @@ function fmStart(k, name) {
   const r = fmRun();
   const nm = String(name || '').trim() || pn(k);
   r.res[k] = { name: nm.slice(0, 24), answers: [], pts: [], m: [], revA: [], rev: [], dup: [] };
-  r.cur = { k, run: Date.now().toString(36), phase: 'ready', secs: 40, deadline: 0 };   // 40 seconds per player
+  r.cur = { k, run: Date.now().toString(36), phase: 'ready', secs: FM_SECS, deadline: 0 };
   fmAttach(r); sync();
 }
-function fmGo() { const r = fmRun(); if (!r || !r.cur || r.cur.phase !== 'ready') return; r.cur.secs = 40; r.cur.phase = 'run'; r.cur.deadline = FEUD.now() + r.cur.secs * 1000; tone(660, .15, 'square', .2); tone(990, .3, 'square', .2, .15); sync(); }
+function fmGo() { const r = fmRun(); if (!r || !r.cur || r.cur.phase !== 'ready') return; r.cur.secs = FM_SECS; r.cur.phase = 'run'; r.cur.deadline = FEUD.now() + r.cur.secs * 1000; tone(660, .15, 'square', .2); tone(990, .3, 'square', .2, .15); sync(); }
 function fmEnd() { const r = fmRun(); if (!r || !r.cur || r.cur.phase === 'done') return; r.cur.phase = 'done'; tone(523, .6, 'triangle', .3); sync(); }
 function fmReveal(k, i, what) {
   const r = fmRun(), res = r && r.res[k]; if (!res || res.answers[i] == null) return;
@@ -863,7 +863,7 @@ function fmLive() {
   const r = fmGame() && S.run[fmGame().id];
   const ok = r && r.type === 'fm';
   return { code: S.code, fmNames: [pnOf(fmGame(), 0), pnOf(fmGame(), 1)],
-    fm: ok && r.cur ? { k: r.cur.k, name: r.res[r.cur.k] ? r.res[r.cur.k].name : '', run: r.cur.run, qs: r.qs.map(q => q.q), secs: r.cur.secs, host: true, h2h: true, deadline: r.cur.deadline, phase: r.cur.phase } : null,
+    fm: ok && r.cur ? { k: r.cur.k, name: r.res[r.cur.k] ? r.res[r.cur.k].name : '', run: r.cur.run, qs: r.qs.map(q => q.q), secs: r.cur.phase === 'ready' ? FM_SECS : r.cur.secs, host: true, h2h: true, deadline: r.cur.deadline, phase: r.cur.phase } : null,
     fmRes: ok ? r.res.map(fmPub) : [false, false] };
 }
 function pnOf(g, s) { const p = g && (s ? g.pb : g.pa); return (p && p.trim()) || tn(s); }
@@ -877,7 +877,7 @@ function renderFM() {
       return `<div class="fr"><button class="${sa ? '' : 'hid'}" data-fk="${k}" data-fi="${i}">${esc(t || '—')}</button><b>${sp ? (+res.pts[i] || 0) : ''}</b></div>`;
     }).join('')}</div>`;
   };
-  const left = cur && cur.phase === 'run' ? Math.max(0, Math.ceil((cur.deadline - FEUD.now()) / 1000)) : cur && cur.phase === 'ready' ? cur.secs : null;
+  const left = cur && cur.phase === 'run' ? Math.max(0, Math.ceil((cur.deadline - FEUD.now()) / 1000)) : cur && cur.phase === 'ready' ? FM_SECS : null;
   const who = cur && r.res[cur.k] ? r.res[cur.k].name : '';
   const st = !db ? 'Fast Money needs the live connection.' : !cur ? 'Scan the code with your phone to run Fast Money. Your phone listens to the answers.'
     : cur.phase === 'ready' ? `<b style="color:var(--gold)">${esc(who)}</b>&nbsp;is up. The clock starts from your phone.`
