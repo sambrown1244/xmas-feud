@@ -6,7 +6,7 @@
 <title>The Series</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 <style>
 /* Same studio look as the Feud board: studio blue, marquee gold, team red vs team green. */
 :root{--ta:#d7263d;--tb:#1f9d55}
@@ -115,6 +115,23 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 .pq{display:flex;align-items:center;gap:10px}
 .pq img{background:#fff;padding:5px;border-radius:8px;width:clamp(70px,7vw,96px);height:auto}
 .pq small{font-size:12px;color:var(--dim);display:block;max-width:70px;line-height:1.1}
+.tw{display:grid;grid-template-columns:1fr minmax(320px,560px) 1fr;gap:22px;align-items:start}
+.ros{border-radius:20px;padding:14px 16px;min-height:300px;border:4px solid transparent}
+.ros.a{background:linear-gradient(180deg,#5a0f1a,#2c0710);border-color:var(--ta)}.ros.b{background:linear-gradient(180deg,#0c4a2a,#062616);border-color:var(--tb)}
+.ros input{background:transparent;border:0;border-bottom:2px dashed rgba(255,255,255,.25);font-family:"Barlow Condensed";font-weight:800;font-size:clamp(26px,3vw,42px);width:100%;text-transform:uppercase}
+.ros ol{margin:10px 0 0;padding-left:44px;font-family:"Barlow Condensed";font-weight:800;font-size:clamp(22px,2.4vw,34px);line-height:1.35}
+.ros li{cursor:pointer}.ros li:hover{text-decoration:line-through;opacity:.7}
+.ros li.new{animation:pop .6s ease-out}@keyframes pop{0%{transform:scale(1.6);color:var(--gold)}100%{transform:none}}
+.wc{display:flex;flex-direction:column;align-items:center;gap:12px}
+.wheelbox{position:relative;width:100%;aspect-ratio:1}
+.wheelbox canvas{width:100%;height:100%;display:block;filter:drop-shadow(0 16px 40px rgba(0,0,0,.6))}
+.ptr{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:22px solid transparent;border-right:22px solid transparent;border-top:44px solid var(--gold);z-index:2;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6))}
+#spin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:23%;aspect-ratio:1;border-radius:50%;border:5px solid var(--gold);background:radial-gradient(circle at 35% 30%,#ff6b7e,#d7263d 55%,#8e0f22);font-family:"Anton";font-size:clamp(18px,2.4vw,34px);color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+#spin:disabled{filter:grayscale(.7) brightness(.7)}
+.wl{font-family:"Anton";font-size:clamp(26px,3.4vw,48px);color:var(--gold);text-align:center;min-height:1.2em;text-shadow:0 0 24px rgba(246,196,69,.5)}
+.chip{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 12px;display:flex;gap:6px;align-items:center;font-weight:700}
+.chip button{background:none;border:0;color:var(--dim);font-size:16px;padding:0 6px}
+@media(max-width:900px){.tw{grid-template-columns:1fr}}
 .join{display:flex;gap:30px;align-items:center;flex-wrap:wrap;background:rgba(11,31,82,.85);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:18px}
 .join #sqr{background:#fff;padding:8px;border-radius:10px;line-height:0}
 .join .cd{font-family:"Anton";font-size:56px;color:var(--gold);letter-spacing:.08em;line-height:1}
@@ -135,6 +152,7 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 <header class="top">
   <div class="brand">The Series<small id="sub">Head-to-head. One point a game.</small></div>
   <nav class="tabs">
+    <button class="btn" id="tTeams">Teams</button>
     <button class="btn" id="tSeries">Series</button>
     <button class="btn" id="tHost">📱 Host phone</button>
     <button class="btn" id="tEdit">Edit</button>
@@ -143,6 +161,20 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 </header>
 
 <div id="hostPop" hidden style="position:fixed;right:max(3vw,14px);top:70px;z-index:20;background:#0b1f52;border:2px solid var(--gold);border-radius:16px;padding:14px;display:flex;gap:14px;align-items:center;box-shadow:0 20px 60px rgba(0,0,0,.6)"><div id="hostQr"></div><div style="max-width:220px"><b>Host phone</b><p class="dim" style="margin:4px 0">Scan to run the Series from your phone: answers, judging and points.</p></div></div>
+<section id="vTeams" hidden>
+  <div class="tw">
+    <div class="ros a"><input id="tnA" maxlength="24" placeholder="Team 1" aria-label="Team 1 name"><ol id="rosA"></ol></div>
+    <div class="wc">
+      <div class="wheelbox"><div class="ptr"></div><canvas id="wheel" width="560" height="560" aria-label="Team wheel"></canvas><button id="spin">SPIN</button></div>
+      <div class="wl" id="wLast"></div>
+    </div>
+    <div class="ros b"><input id="tnB" maxlength="24" placeholder="Team 2" aria-label="Team 2 name"><ol id="rosB"></ol></div>
+  </div>
+  <div class="ecard" style="margin-top:18px"><h3>Who's playing?</h3><p class="dim" style="margin:0">Add everyone, then spin. Each spin deals the next guy onto a team, alternating. Click a name on a team to put him back on the wheel.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="in" id="addName" placeholder="Type names (commas work too), press Enter" style="flex:1;min-width:240px"><button class="btn on" id="addBtn">Add</button><button class="btn" id="wReset">Put everyone back</button><button class="btn red" id="wClear">Clear names</button></div>
+    <div id="wPool" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>
+</section>
+<datalist id="dlA"></datalist><datalist id="dlB"></datalist>
 <section id="vSeries">
   <div class="score">
     <div class="team a"><input id="nA" maxlength="24" aria-label="Team 1 name" placeholder="Team 1"><div class="n" id="sA">0</div></div>
@@ -175,10 +207,10 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=11"></script>
-<script src="common.js?v=11"></script>
-<script src="teams.js?v=11"></script>
-<script src="songs.js?v=11"></script>
-<script src="series.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="common.js?v=12"></script>
+<script src="teams.js?v=12"></script>
+<script src="songs.js?v=12"></script>
+<script src="series.js?v=12"></script>
 </body>
 </html>

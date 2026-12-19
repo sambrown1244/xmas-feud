@@ -217,7 +217,7 @@ function buzzWrong() { if (B.who < 0) return 'none'; B.locked[B.who] = true; B.w
 function pushLive() {
   if (!db) return;
   const g = game();
-  const pub = { view, code: S.code, nA: tA(), nB: tB(), sA: wins(0), sB: wins(1), need: need(), cur: S.cur,
+  const pub = { view, code: S.code, nA: tA(), nB: tB(), roster: { pool: S.roster.pool.length, a: S.roster.a, b: S.roster.b }, sA: wins(0), sB: wins(1), need: need(), cur: S.cur,
     game: g ? { t: g.t, type: g.type, pa: pn(0), pb: pn(1) } : false,
     games: S.games.map(x => ({ t: x.t, type: x.type, w: x.w, pa: x.pa || '', pb: x.pb || '' })),
     bz: { qid: B.qid, open: B.open, who: B.who, locked: B.locked } };
@@ -237,18 +237,20 @@ const sync = () => { save(); paint(); pushLive(); };
 let view = 'series';
 function show(v) {
   view = v;
-  ['series', 'game', 'edit'].forEach(x => $('v' + x[0].toUpperCase() + x.slice(1)).hidden = x !== v);
-  [['tSeries', 'series'], ['tEdit', 'edit']].forEach(([b, x]) => $(b).classList.toggle('on', x === v));
+  ['teams', 'series', 'game', 'edit'].forEach(x => $('v' + x[0].toUpperCase() + x.slice(1)).hidden = x !== v);
+  [['tTeams', 'teams'], ['tSeries', 'series'], ['tEdit', 'edit']].forEach(([b, x]) => $(b).classList.toggle('on', x === v));
   if (v === 'edit') renderEdit();
   paint(); pushLive();
 }
 function paint() {
+  if (view === 'teams') renderTeams();
   if (view === 'series') renderSeries();
   if (view === 'game') renderGame();
 }
 
 /* ---------- series ---------- */
 function renderSeries() {
+  $('dlA').innerHTML = S.roster.a.map(n => `<option value="${esc(n)}">`).join(''); $('dlB').innerHTML = S.roster.b.map(n => `<option value="${esc(n)}">`).join('');
   if (document.activeElement !== $('nA')) $('nA').value = S.nA;
   if (document.activeElement !== $('nB')) $('nB').value = S.nB;
   const a = wins(0), b = wins(1), n = need(), left = S.games.filter(g => g.w < 0).length;
@@ -263,7 +265,7 @@ function renderSeries() {
     const play = g.type === 'link' ? `Open ${esc(hostOf(g.url))} ↗` :  g.type === 'other' ? 'Set as current' : 'Play';
     return `<div class="g${i === S.cur ? ' cur' : ''}${g.w === 0 ? ' wa' : g.w === 1 ? ' wb' : ''}">
       <h3><i>${i + 1}</i>${esc(g.t)}${w}</h3>
-      <div class="mu"><input class="in a" data-pg="${i}" data-s="a" maxlength="20" placeholder="${esc(tA())} player" value="${esc(g.pa || '')}"><span>vs</span><input class="in b" data-pg="${i}" data-s="b" maxlength="20" placeholder="${esc(tB())} player" value="${esc(g.pb || '')}"></div>
+      <div class="mu"><input class="in a" data-pg="${i}" data-s="a" list="dlA" autocomplete="off" maxlength="20" placeholder="${esc(tA())} player" value="${esc(g.pa || '')}"><span>vs</span><input class="in b" data-pg="${i}" data-s="b" list="dlB" autocomplete="off" maxlength="20" placeholder="${esc(tB())} player" value="${esc(g.pb || '')}"></div>
       <div class="row"><button class="btn${i === S.cur || g.w < 0 ? ' on' : ''}" data-play="${i}">${play}</button></div>
       <div class="row"><button class="btn${g.w === 0 ? ' ta' : ''}" data-win="${i}" data-s="0">${esc(tA())} won</button><button class="btn${g.w === 1 ? ' tb' : ''}" data-win="${i}" data-s="1">${esc(tB())} won</button></div>
     </div>`;
@@ -654,6 +656,7 @@ function attachCmds() {
       case 'gcheck': gCheck(c.n); break;
       case 'gnew': gNew(); break;
       case 'resetAll': resetAll(); break;
+      case 'spin': spin(); break;
       case 'sstart': soloStart(c.k === 1 ? 1 : 0); break;
       case 'sacc': soloAccept(); break;
       case 'srej': soloReject(); break;
@@ -856,6 +859,89 @@ function gameReset() {
 $('resetAll').onclick = e => { if (armed(e.currentTarget, 'Reset all games', 'Tap again: wipes every result')) resetAll(); };
 $('gReset').onclick = e => { if (armed(e.currentTarget, 'Restart game', 'Tap again to restart')) gameReset(); };
 
+/* ---------- team wheel ----------
+   Everyone's name goes on the wheel. Each spin lands on one guy, who goes to the team with fewer
+   players (Team 1 first), so the teams alternate. Click a name on a team to put him back. */
+S.roster = S.roster || { pool: [], a: [], b: [] };
+let wRot = 0, spinning = false, lastPick = '';
+const WCOL = ['#d7263d', '#1f9d55', '#f6c445', '#2b59c3', '#e8590c', '#7b3fbf', '#0f9ba8', '#c2185b'];
+function drawWheel() {
+  const cv = $('wheel'); if (!cv) return;
+  const x = cv.getContext('2d'), W = cv.width, c = W / 2, R = c - 8, names = S.roster.pool, n = names.length;
+  x.clearRect(0, 0, W, W);
+  x.beginPath(); x.arc(c, c, R + 4, 0, Math.PI * 2); x.fillStyle = '#f6c445'; x.fill();
+  if (!n) {
+    x.beginPath(); x.arc(c, c, R, 0, Math.PI * 2); x.fillStyle = '#0b1f52'; x.fill();
+    x.fillStyle = '#9fb2e0'; x.font = '600 26px Barlow, sans-serif'; x.textAlign = 'center';
+    x.fillText(S.roster.a.length + S.roster.b.length ? 'Teams are set!' : 'Add names below', c, c + R * .62);
+    return;
+  }
+  const seg = Math.PI * 2 / n;
+  for (let i = 0; i < n; i++) {
+    const a0 = wRot + i * seg - Math.PI / 2;
+    x.beginPath(); x.moveTo(c, c); x.arc(c, c, R, a0, a0 + seg); x.closePath();
+    x.fillStyle = n === 1 ? WCOL[0] : WCOL[(i % WCOL.length === 0 && i === n - 1 && n > 1) ? 3 : i % WCOL.length]; x.fill();
+    x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 2; x.stroke();
+    x.save(); x.translate(c, c); x.rotate(a0 + seg / 2);
+    x.fillStyle = '#fff'; x.textAlign = 'right'; x.textBaseline = 'middle';
+    const fs = Math.max(16, Math.min(40, 340 / Math.max(6, names[i].length) , seg * R * .55));
+    x.font = `800 ${fs}px "Barlow Condensed", sans-serif`; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 4;
+    x.fillText(names[i].toUpperCase().slice(0, 16), R - 18, 0); x.restore();
+  }
+}
+function renderTeams() {
+  const R0 = S.roster;
+  if (document.activeElement !== $('tnA')) $('tnA').value = S.nA;
+  if (document.activeElement !== $('tnB')) $('tnB').value = S.nB;
+  const li = (arr, side) => arr.map(nm => `<li data-back="${side}" data-n="${esc(nm)}" class="${nm === lastPick ? 'new' : ''}" title="Put back on the wheel">${esc(nm)}</li>`).join('');
+  $('rosA').innerHTML = li(R0.a, 'a'); $('rosB').innerHTML = li(R0.b, 'b');
+  $('wPool').innerHTML = R0.pool.map(nm => `<span class="chip">${esc(nm)}<button data-rm="${esc(nm)}" aria-label="Remove ${esc(nm)}">✕</button></span>`).join('');
+  $('spin').disabled = spinning || !R0.pool.length;
+  if (!spinning) drawWheel();
+  $('dlA').innerHTML = R0.a.map(n => `<option value="${esc(n)}">`).join('');
+  $('dlB').innerHTML = R0.b.map(n => `<option value="${esc(n)}">`).join('');
+}
+function addNames(txt) {
+  const have = new Set([...S.roster.pool, ...S.roster.a, ...S.roster.b].map(n => n.toLowerCase()));
+  String(txt || '').split(/[,\n]/).map(n => n.trim().slice(0, 20)).filter(Boolean).forEach(n => { if (!have.has(n.toLowerCase())) { S.roster.pool.push(n); have.add(n.toLowerCase()); } });
+  sync();
+}
+function spin() {
+  const pool = S.roster.pool, n = pool.length; if (spinning || !n) return;
+  if (view !== 'teams') show('teams');
+  spinning = true; $('spin').disabled = true; $('wLast').textContent = '';
+  const pick = Math.floor(Math.random() * n), seg = Math.PI * 2 / n, TAU = Math.PI * 2;
+  const want = -(pick + 0.5 + (Math.random() - .5) * .7) * seg;          // that slice's middle under the pointer
+  const delta = (((want - wRot) % TAU) + TAU) % TAU;
+  const from = wRot, to = wRot + TAU * (5 + Math.floor(Math.random() * 2)) + delta, dur = 5200, t0 = performance.now();
+  let lastSeg = Math.floor(from / seg);
+  const ease = t => 1 - Math.pow(1 - t, 3);
+  const step = now => {
+    const t = Math.min(1, (now - t0) / dur); wRot = from + (to - from) * ease(t); drawWheel();
+    const sg = Math.floor(wRot / seg); if (sg !== lastSeg) { lastSeg = sg; tone(1400, .03, 'square', .06); }
+    if (t < 1) return requestAnimationFrame(step);
+    wRot = to % TAU;
+    const nm = pool[pick], side = S.roster.a.length <= S.roster.b.length ? 'a' : 'b';
+    pool.splice(pick, 1); S.roster[side].push(nm); lastPick = nm; spinning = false;
+    $('wLast').innerHTML = `${esc(nm)} → <span style="color:${side === 'a' ? '#ff8a98' : '#6ee7a0'}">${esc(side === 'a' ? tA() : tB())}</span>`;
+    ding(); if (!pool.length) setTimeout(fanfare, 500);
+    sync();
+  };
+  requestAnimationFrame(step);
+}
+$('spin').onclick = spin;
+$('addBtn').onclick = () => { addNames($('addName').value); $('addName').value = ''; $('addName').focus(); };
+$('addName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('addBtn').click(); } });
+$('vTeams').addEventListener('click', e => {
+  const t = e.target;
+  if (t.dataset.rm != null) { S.roster.pool = S.roster.pool.filter(n => n !== t.dataset.rm); sync(); }
+  if (t.dataset.back != null && !spinning) { S.roster[t.dataset.back] = S.roster[t.dataset.back].filter(n => n !== t.dataset.n); S.roster.pool.push(t.dataset.n); lastPick = ''; sync(); }
+});
+$('wReset').onclick = e => { if (armed(e.currentTarget, 'Put everyone back', 'Tap again: undo the teams')) { S.roster.pool.push(...S.roster.a, ...S.roster.b); S.roster.a = []; S.roster.b = []; lastPick = ''; $('wLast').textContent = ''; sync(); } };
+$('wClear').onclick = e => { if (armed(e.currentTarget, 'Clear names', 'Tap again: remove everyone')) { S.roster = { pool: [], a: [], b: [] }; lastPick = ''; $('wLast').textContent = ''; sync(); } };
+['tnA', 'tnB'].forEach(id => $(id).addEventListener('input', e => { S[id === 'tnA' ? 'nA' : 'nB'] = e.target.value; save(); clearTimeout(pushLive.t); pushLive.t = setTimeout(pushLive, 400); }));
+$('tTeams').onclick = () => show('teams');
+
 /* ---------- wiring ---------- */
 $('tSeries').onclick = () => { buzzReset(); clipStop(); show('series'); };
 $('tHost').onclick = () => { const p = $('hostPop'); p.hidden = !p.hidden; if (!p.hidden) p.querySelector('#hostQr').innerHTML = db ? qrImg(new URL('shost.html?g=' + S.code, location.href).href, 160) : '<p class="dim">Needs the live connection.</p>'; };
@@ -864,6 +950,6 @@ $('tEdit').onclick = () => show('edit');
 $('fsBtn').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
 attachCmds(); attachFmCmds();
 const g0 = game();
-show(g0 && ['jeop', 'grid', 'tune', 'fm', 'kab', 'kril'].includes(g0.type) && location.hash === '#game' ? 'game' : 'series');
+show(g0 && ['jeop', 'grid', 'tune', 'fm', 'kab', 'kril'].includes(g0.type) && location.hash === '#game' ? 'game' : (!S.roster.a.length || S.roster.pool.length) ? 'teams' : 'series');
 fmResume();
 }
