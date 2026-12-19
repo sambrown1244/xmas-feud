@@ -834,7 +834,7 @@ function fmStart(k, name) {
   const r = fmRun();
   const nm = String(name || '').trim() || pn(k);
   r.res[k] = { name: nm.slice(0, 24), answers: [], pts: [], m: [], revA: [], rev: [], dup: [] };
-  r.cur = { k, run: Date.now().toString(36), phase: 'ready', secs: +S.fmSec || 20, deadline: 0 };
+  r.cur = { k, run: Date.now().toString(36), phase: 'ready', secs: 40, deadline: 0 };   // 40 seconds per player
   fmAttach(r); sync();
 }
 function fmGo() { const r = fmRun(); if (!r || !r.cur || r.cur.phase !== 'ready') return; r.cur.phase = 'run'; r.cur.deadline = FEUD.now() + r.cur.secs * 1000; tone(660, .15, 'square', .2); tone(990, .3, 'square', .2, .15); sync(); }
