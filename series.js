@@ -834,8 +834,8 @@ function fmStart(k, name) {
   const r = fmRun();
   const nm = String(name || '').trim() || pn(k);
   r.res[k] = { name: nm.slice(0, 24), answers: [], pts: [], m: [], revA: [], rev: [], dup: [] };
-  r.cur = { k, run: Date.now().toString(36), phase: 'ready', secs: FM_SECS, deadline: 0 };
-  fmAttach(r); sync();
+  r.cur = { k, run: Date.now().toString(36), phase: 'ready', secs: FM_SECS, deadline: 0, queue: r.qs.map((_, i) => i) };
+  sync();
 }
 function fmGo() { const r = fmRun(); if (!r || !r.cur || r.cur.phase !== 'ready') return; r.cur.secs = FM_SECS; r.cur.phase = 'run'; r.cur.deadline = FEUD.now() + r.cur.secs * 1000; tone(660, .15, 'square', .2); tone(990, .3, 'square', .2, .15); sync(); }
 function fmEnd() { const r = fmRun(); if (!r || !r.cur || r.cur.phase === 'done') return; r.cur.phase = 'done'; tone(523, .6, 'triangle', .3); sync(); }
@@ -867,9 +867,23 @@ function fmLive() {
     fmRes: ok ? r.res.map(fmPub) : [false, false] };
 }
 function pnOf(g, s) { const p = g && (s ? g.pb : g.pa); return (p && p.trim()) || tn(s); }
+/* Fast Money on the MacBook: the host types each answer and presses Enter (blank Enter = pass, it comes back).
+   The 40-second clock starts when the host clicks Start clock (or presses Enter on the ready screen). */
+function fmType(text) {
+  const r = fmRun(), c = r && r.cur; if (!c || c.phase !== 'run' || !c.queue || !c.queue.length) return;
+  text = String(text || '').trim().slice(0, 60);
+  if (!text) return fmPass();
+  const i = c.queue[0], res = r.res[c.k], q = r.qs[i], m = FEUD.match(text, q.a);
+  res.answers[i] = text; res.m[i] = m.i >= 0 ? q.a[m.i].t : ''; res.pts[i] = m.i >= 0 ? +q.a[m.i].p || 0 : 0;
+  c.queue.shift(); tone(700, .06, 'square', .1);
+  if (!c.queue.length) fmEnd(); else sync();
+}
+function fmPass() { const c = fmRun() && fmRun().cur; if (!c || c.phase !== 'run' || !c.queue) return; if (c.queue.length > 1) c.queue.push(c.queue.shift()); tone(300, .08, 'square', .1); sync(); }
 function renderFM() {
   const r = runOf('fm'), cur = r.cur, hide0 = cur && cur.k === 1 && cur.phase !== 'done';
-  $('gKeys').innerHTML = 'Click an answer to show it, again for its points';
+  if (cur && !cur.queue) cur.queue = r.qs.map((_, i) => i).filter(i => !(r.res[cur.k] && r.res[cur.k].answers[i] != null));
+  $('gKeys').innerHTML = cur && cur.phase === 'run' ? 'Type what they say, press <kbd>Enter</kbd> · blank <kbd>Enter</kbd> = pass' : 'Click an answer to show it, again for its points';
+  const inEl = $('fmIn'), keep = inEl ? inEl.value : '';
   const col = k => {
     const res = r.res[k], h = k === 0 && hide0;
     return `<div class="fmc ${k ? 'b' : 'a'}"><h3><span>${esc(res ? res.name : pn(k))}</span><span>${res && !h ? fmTot(res) : ''}</span></h3>${[0, 1, 2, 3, 4].map(i => {
@@ -879,19 +893,36 @@ function renderFM() {
   };
   const left = cur && cur.phase === 'run' ? Math.max(0, Math.ceil((cur.deadline - FEUD.now()) / 1000)) : cur && cur.phase === 'ready' ? FM_SECS : null;
   const who = cur && r.res[cur.k] ? r.res[cur.k].name : '';
-  const st = !db ? 'Fast Money needs the live connection.' : !cur ? 'Scan the code with your phone to run Fast Money. Your phone listens to the answers.'
-    : cur.phase === 'ready' ? `<b style="color:var(--gold)">${esc(who)}</b>&nbsp;is up. The clock starts from your phone.`
-    : cur.phase === 'run' ? `<b style="color:var(--gold)">${esc(who)}</b>&nbsp;is on the clock… ${r.res[cur.k].answers.filter(x => x != null).length}/${r.qs.length} in`
-    : r.res[0] && r.res[1] ? 'Both players are done. Reveal the answers from your phone.' : 'Player 1 is done. Send them out of earshot and set up player 2.';
-  $('gBody').innerHTML = `<div class="fmw"><div><div class="fmb">${col(0)}${col(1)}</div>
-    <div class="status" style="margin-top:12px"><span class="sp">${st}</span>${left != null ? `<span class="fclock${left <= 5 ? ' low' : ''}" id="fclock">${left}</span>` : ''}</div></div>
-    ${db ? `<div class="qrside">${qrImg(new URL('remote.html?g=' + S.code, location.href).href, 170)}<p><b style="color:var(--ink)">Host:</b> scan to run Fast Money from your phone</p></div>` : ''}</div>`;
+  let top = '';
+  if (cur && (cur.phase === 'ready' || cur.phase === 'run')) {
+    const i = cur.phase === 'ready' ? 0 : cur.queue[0], done = r.qs.length - cur.queue.length;
+    top = `<div class="tune" style="min-height:0;padding:18px;gap:10px;margin-bottom:14px"><div class="no">${esc(who)} · QUESTION ${i + 1} OF ${r.qs.length}${done && cur.phase === 'run' ? ` · ${done} IN` : ''}</div>
+      <div class="tt" style="font-size:clamp(28px,3.6vw,52px);text-wrap:balance">${esc(r.qs[i].q)}</div>
+      ${cur.phase === 'ready' ? `<button class="btn on big" id="fmGoBtn" style="min-height:70px;font-size:26px">▶ Start the ${FM_SECS}-second clock</button>`
+        : `<div style="display:flex;gap:10px;width:min(900px,95%)"><input class="in" id="fmIn" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type what they say, press Enter" style="flex:1;font-size:28px;text-align:center"><button class="btn" id="fmPassBtn">Pass</button></div>`}
+      <span class="fclock${left <= 5 ? ' low' : ''}" id="fclock">${left}</span></div>`;
+  }
+  const start = k => `<button class="btn on big" data-fs="${k}" style="min-height:64px;font-size:22px">Start ${esc(pn(k))}</button>`;
+  const st = !cur ? `${start(0)}<span class="dim" style="margin-left:12px">Player 1 goes first. The other player steps out.</span>`
+    : cur.phase === 'ready' ? `<b style="color:var(--gold)">${esc(who)}</b>&nbsp;is up. Read question 1, then start the clock.`
+    : cur.phase === 'run' ? `<b style="color:var(--gold)">${esc(who)}</b>&nbsp;is on the clock.`
+    : r.res[0] && r.res[1] ? 'Both players are done. Click each answer to show it, then again for its points.' : `${start(1)}<span class="dim" style="margin-left:12px">${esc(pn(0))} is done. Bring in ${esc(pn(1))}.</span>`;
+  $('gBody').innerHTML = `${top}<div class="fmb">${col(0)}${col(1)}</div><div class="status" style="margin-top:12px"><span class="sp">${st}</span></div>`;
   $('pods').innerHTML = '';
+  const ni = $('fmIn'); if (ni) { if (keep) ni.value = keep; ni.focus(); }   // focus right away so no keystrokes are lost
+  const gb = $('fmGoBtn'); if (gb) gb.focus();
   const a = fmTot(r.res[0]), b = fmTot(r.res[1]);
   const allUp = [0, 1].every(k => r.res[k] && r.qs.every((_, i) => r.res[k].rev[i] || r.res[k].answers[i] == null));
   if (r.res[0] && r.res[1] && cur && cur.phase === 'done' && allUp) endBar(a === b ? `Tied ${a}-${b}!` : `${(a > b ? r.res[0] : r.res[1]).name} wins Fast Money, ${Math.max(a, b)}-${Math.min(a, b)}`, a === b ? -1 : a > b ? 0 : 1);
   else $('gEnd').innerHTML = '';
 }
+$('gBody').addEventListener('keydown', e => { if (e.target.id === 'fmIn' && e.key === 'Enter') { e.preventDefault(); const v = e.target.value; e.target.value = ''; fmType(v); } });
+$('gBody').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.fs != null) { const k = +b.dataset.fs; const r = fmRun(); if (k === 1 && !(r.res[0] && r.cur && r.cur.phase === 'done')) return; fmStart(k); }
+  else if (b.id === 'fmGoBtn') fmGo();
+  else if (b.id === 'fmPassBtn') { fmPass(); }
+});
 $('gBody').addEventListener('click', e => { const b = e.target.closest('[data-fk]'); if (!b) return; const r = runOf('fm'), res = r.res[+b.dataset.fk], i = +b.dataset.fi; if (!res || res.answers[i] == null || (r.cur && r.cur.k === 1 && r.cur.phase !== 'done' && +b.dataset.fk === 0)) return; fmReveal(+b.dataset.fk, i, res.revA[i] ? 'p' : 'a'); });
 /* the host phone's Fast Money commands */
 function attachFmCmds() {
