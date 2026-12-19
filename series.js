@@ -837,7 +837,7 @@ function fmStart(k, name) {
   r.cur = { k, run: Date.now().toString(36), phase: 'ready', secs: 40, deadline: 0 };   // 40 seconds per player
   fmAttach(r); sync();
 }
-function fmGo() { const r = fmRun(); if (!r || !r.cur || r.cur.phase !== 'ready') return; r.cur.phase = 'run'; r.cur.deadline = FEUD.now() + r.cur.secs * 1000; tone(660, .15, 'square', .2); tone(990, .3, 'square', .2, .15); sync(); }
+function fmGo() { const r = fmRun(); if (!r || !r.cur || r.cur.phase !== 'ready') return; r.cur.secs = 40; r.cur.phase = 'run'; r.cur.deadline = FEUD.now() + r.cur.secs * 1000; tone(660, .15, 'square', .2); tone(990, .3, 'square', .2, .15); sync(); }
 function fmEnd() { const r = fmRun(); if (!r || !r.cur || r.cur.phase === 'done') return; r.cur.phase = 'done'; tone(523, .6, 'triangle', .3); sync(); }
 function fmReveal(k, i, what) {
   const r = fmRun(), res = r && r.res[k]; if (!res || res.answers[i] == null) return;
@@ -938,7 +938,10 @@ $('gReset').onclick = e => { if (armed(e.currentTarget, 'Restart game', 'Tap aga
 /* ---------- team wheel ----------
    Everyone's name goes on the wheel. Each spin lands on one guy, who goes to the team with fewer
    players (Team 1 first), so the teams alternate. Click a name on a team to put him back. */
-S.roster = S.roster || { pool: [], a: [], b: [] };
+/* the usual crew; add or remove names on the Teams screen */
+const CREW = ['Sam', 'Dylan', 'Conner', 'Lil Chill', 'Pat', 'Peyton', 'Carson', 'Brady'];
+S.roster = S.roster || { pool: CREW.slice(), a: [], b: [] };
+if ((S.rosterV || 0) < 1) { if (!S.roster.a.length && !S.roster.b.length) S.roster.pool = CREW.slice(); S.rosterV = 1; }
 let wRot = 0, spinning = false, lastPick = '';
 const WCOL = ['#d7263d', '#1f9d55', '#f6c445', '#2b59c3', '#e8590c', '#7b3fbf', '#0f9ba8', '#c2185b'];
 function drawWheel() {
@@ -1014,7 +1017,7 @@ $('vTeams').addEventListener('click', e => {
   if (t.dataset.back != null && !spinning) { S.roster[t.dataset.back] = S.roster[t.dataset.back].filter(n => n !== t.dataset.n); S.roster.pool.push(t.dataset.n); lastPick = ''; sync(); }
 });
 $('wReset').onclick = e => { if (armed(e.currentTarget, 'Put everyone back', 'Tap again: undo the teams')) { S.roster.pool.push(...S.roster.a, ...S.roster.b); S.roster.a = []; S.roster.b = []; lastPick = ''; $('wLast').textContent = ''; sync(); } };
-$('wClear').onclick = e => { if (armed(e.currentTarget, 'Clear names', 'Tap again: remove everyone')) { S.roster = { pool: [], a: [], b: [] }; lastPick = ''; $('wLast').textContent = ''; sync(); } };
+$('wClear').onclick = e => { if (armed(e.currentTarget, 'Back to the usual 8', 'Tap again: reset the names')) { S.roster = { pool: CREW.slice(), a: [], b: [] }; lastPick = ''; $('wLast').textContent = ''; sync(); } };
 ['tnA', 'tnB'].forEach(id => $(id).addEventListener('input', e => { S[id === 'tnA' ? 'nA' : 'nB'] = e.target.value; save(); clearTimeout(pushLive.t); pushLive.t = setTimeout(pushLive, 400); }));
 $('tTeams').onclick = () => show('teams');
 

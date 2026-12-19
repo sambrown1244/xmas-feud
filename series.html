@@ -6,7 +6,7 @@
 <title>The Series</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 <style>
 /* Same studio look as the Feud board: studio blue, marquee gold, team red vs team green. */
 :root{--ta:#d7263d;--tb:#1f9d55}
@@ -177,8 +177,8 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
     </div>
     <div class="ros b"><input id="tnB" maxlength="24" placeholder="Team 2" aria-label="Team 2 name"><ol id="rosB"></ol></div>
   </div>
-  <div class="ecard" style="margin-top:18px"><h3>Who's playing?</h3><p class="dim" style="margin:0">Add everyone, then spin. Each spin deals the next guy onto a team, alternating. Click a name on a team to put him back on the wheel.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="in" id="addName" placeholder="Type names (commas work too), press Enter" style="flex:1;min-width:240px"><button class="btn on" id="addBtn">Add</button><button class="btn" id="wReset">Put everyone back</button><button class="btn red" id="wClear">Clear names</button></div>
+  <div class="ecard" style="margin-top:18px"><h3>Who's playing?</h3><p class="dim" style="margin:0">The usual 8 are already on the wheel. Tap ✕ to take someone off, or type a name to add one. Each spin deals the next guy onto a team, alternating. Click a name on a team to put him back.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="in" id="addName" placeholder="Type names (commas work too), press Enter" style="flex:1;min-width:240px"><button class="btn on" id="addBtn">Add</button><button class="btn" id="wReset">Put everyone back</button><button class="btn red" id="wClear">Back to the usual 8</button></div>
     <div id="wPool" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>
 </section>
 <datalist id="dlA"></datalist><datalist id="dlB"></datalist>
@@ -214,13 +214,13 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=14"></script>
-<script src="common.js?v=14"></script>
-<script src="teams.js?v=14"></script>
-<script src="songs.js?v=14"></script>
+<script src="config.js?v=15"></script>
+<script src="common.js?v=15"></script>
+<script src="teams.js?v=15"></script>
+<script src="songs.js?v=15"></script>
 <script src="usmap.js?v=1"></script>
 <script src="pingeo.js?v=1"></script>
 <script src="cities.js?v=1"></script>
-<script src="series.js?v=14"></script>
+<script src="series.js?v=15"></script>
 </body>
 </html>
