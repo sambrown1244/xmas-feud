@@ -7,7 +7,7 @@
 <title>Series Host</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 <style>
 :root{--ta:#d7263d;--tb:#1f9d55}
 body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;touch-action:manipulation}
@@ -48,8 +48,8 @@ input.t{width:100%;font-size:18px;padding:10px 12px;border-radius:10px;border:2p
 <main id="main"><p class="dim">Loading…</p></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="config.js?v=19"></script>
-<script src="common.js?v=19"></script>
+<script src="config.js?v=20"></script>
+<script src="common.js?v=20"></script>
 <script>
 {
 /* Host remote for the Series: shows the answers, runs the games and gives out points.
@@ -98,9 +98,10 @@ function render() {
       <div class="g2"><button class="btn" data-c="reveal">Reveal</button><button class="btn" data-c="next">Skip song</button></div>`}`}${back}`;
   } else if (L.view === 'game' && g && g.type === 'grid' && L.grid) {
     const G = L.grid;
-    const em = { mlb: '⚾ ', nba: '🏀 ', nfl: '🏈 ' }[G.sport] || '', K = G.chk || null;
+    if (G.pick) { h = `<h2>Immaculate Grid</h2><p class="dim">Pick the sport for this grid:</p>${G.sports.map(([k, n]) => `<button class="btn on big" data-gsp="${k}">${esc(n)}</button>`).join('')}${pointBtns}${back}`; main.innerHTML = h; return; }
+    const em = { mlb: '⚾ ', nba: '🏀 ', nfl: '🏈 ', cfb: '🎓 ' }[G.sport] || '', K = G.chk || null;
     const rn = G.sel >= 0 ? G.rows[Math.floor(G.sel / 3)] : '', cn = G.sel >= 0 ? G.cols[G.sel % 3] : '';
-    const kl = !K ? '' : K.st === 'busy' ? 'Checking Wikipedia…' : K.st === 'yes' ? `✓ ${esc(K.title)} played for both · <b>${K.pts}</b> rarity pts` : K.st === 'part' ? `✗ ${esc(K.title)} played for the ${esc(K.r ? rn : cn)}, not the ${esc(K.r ? cn : rn)}` : K.st === 'none' ? `✗ Couldn't find ${esc(K.n)} on either team` : 'You be the judge';
+    const kl = !K ? '' : K.st === 'busy' ? 'Checking Wikipedia…' : K.st === 'yes' ? `✓ ${esc(K.title)}: ${esc(rn)} + ${esc(cn)} · <b>${K.pts}</b> rarity pts` : K.st === 'part' ? (K.r ? `✗ ${esc(K.title)} was on ${esc(rn)}, but isn't listed as ${esc(cn)}` : `✗ ${esc(K.title)} is ${esc(cn)}, but never played for ${esc(rn)}`) : K.st === 'none' ? `✗ Couldn't find ${esc(K.n)} as a ${esc(rn)} player` : 'You be the judge';
     h = `<h2>${em}Immaculate Grid</h2><div class="st">${esc(pl(G.turn))}'s turn</div>
       <div class="gr"><div></div>${G.cols.map(c => `<div class="h">${esc(c)}</div>`).join('')}${[0, 1, 2].map(r => `<div class="h">${esc(G.rows[r] || '')}</div>${[0, 1, 2].map(c => { const i = r * 3 + c, x = G.cells[i]; return `<button data-gi="${i}" class="${x ? (x.s ? 'b' : 'a') : ''}${G.sel === i ? ' sel' : ''}"${x ? ' disabled' : ''}>${x ? esc(x.n) : G.sel === i ? '?' : ''}</button>`; }).join('')}`).join('')}</div>
       ${G.sel >= 0 ? `<p class="dim">${esc(G.rows[Math.floor(G.sel / 3)] || '')} + ${esc(G.cols[G.sel % 3] || '')}</p><input class="t" id="gn" placeholder="Who did they name?" autocomplete="off" autocorrect="off" value="${esc(K ? K.n : '')}"><button class="btn on big" data-c="gcheck">Check it</button>${kl ? `<div class="secret"><small>Wikipedia says</small><b style="font-size:20px">${kl}</b></div>` : ''}<div class="g2"><button class="btn green big" data-c="gok">Correct</button><button class="btn red big" data-c="gno">Wrong</button></div>` : '<p class="dim">Tap the square they pick.</p>'}
@@ -154,6 +155,7 @@ main.addEventListener('click', e => {
   else if (d.play != null) cmd('play', { g: +d.play });
   else if (d.jc != null) cmd('jclue', { c: +d.jc, r: +d.jr });
   else if (d.gi != null) cmd('gsel', { i: +d.gi });
+  else if (d.gsp != null) cmd('gsport', { sp: d.gsp });
   else if (d.c === 'gcheck') { const n = ($('gn') && $('gn').value) || ''; if ($('gn')) $('gn').blur(); if (n.trim()) cmd('gcheck', { n: n.trim() }); }
   else if (d.c === 'gok' || d.c === 'gno') { const n = ($('gn') && $('gn').value) || ''; if ($('gn')) $('gn').blur(); cmd('gjudge', { ok: d.c === 'gok', n }); }
   else if (d.fa) { const [k, i] = d.fa.split(':').map(Number); cmd('fshow', { k, i }); }

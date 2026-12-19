@@ -166,7 +166,7 @@ const wins = s => S.games.filter(g => g.w === s).length;
 const runOf = (type) => { const g = game(); if (!g) return {}; const k = g.id; if (!S.run[k] || S.run[k].type !== type) S.run[k] = fresh(type); return S.run[k]; };
 function fresh(type) {
   if (type === 'jeop') return { type, cats: pickBoard(), used: {}, p: [0, 0], clue: null, show: false };
-  if (type === 'grid') return Object.assign({ type, cells: Array(9).fill(null), turn: 0, sel: -1, names: [], last: '', chk: null }, pickGrid());
+  if (type === 'grid') return { type, cells: Array(9).fill(null), turn: 0, sel: -1, names: [], last: '', chk: null, sport: null, rows: null, cols: null };
   if (type === 'fm') return { type, qs: fmPickQs(), res: [null, null], cur: null };
   if (type === 'pin') return { type, order: pinOrder(), i: 0, p: [0, 0], round: null };
   if (type === 'kab') return { type, theme: pickKab(), res: [null, null], cur: null };
@@ -231,7 +231,7 @@ function pushLive() {
   if (g && isSolo(g.type)) { const r = runOf(g.type), c = r.cur; pub.solo = { type: g.type, theme: g.type === 'kab' ? r.theme.n : '', res: r.res.map(x => x ? { name: x.name, score: x.score } : false), cur: c ? { k: c.k, i: c.i, phase: c.phase, hold: !!c.hold, fb: c.fb || false, q: c.phase === 'run' ? (g.type === 'kab' ? r.theme.qs[c.i].q : r.prompts[c.i].p) : '' } : false }; }
   if (g && g.type === 'fm') { const r = runOf('fm'); host.fm = { qs: r.qs.map(q => ({ q: q.q, a: q.a.map(x => [x.t, +x.p || 0]) })), cur: r.cur ? { k: r.cur.k, phase: r.cur.phase } : false,
     res: r.res.map(x => x ? { name: x.name, a: [0, 1, 2, 3, 4].map(i => x.answers[i] == null ? '' : x.answers[i]), has: [0, 1, 2, 3, 4].map(i => x.answers[i] != null), m: [0, 1, 2, 3, 4].map(i => x.m[i] || ''), pts: [0, 1, 2, 3, 4].map(i => +x.pts[i] || 0), revA: [0, 1, 2, 3, 4].map(i => !!x.revA[i]), rev: [0, 1, 2, 3, 4].map(i => !!x.rev[i]) } : false) }; }
-  if (g && g.type === 'grid') { const r = gridBoard(runOf('grid')); pub.grid = { sport: r.sport || '', rows: r.rows.map(x => x.n), cols: r.cols.map(x => x.n), cells: r.cells.map(c => c || false), turn: r.turn, sel: r.sel, names: r.names, last: r.last || '', chk: r.chk ? { n: r.chk.n, st: r.chk.st, title: r.chk.title || '', pts: r.chk.pts || 0, r: !!r.chk.r, c: !!r.chk.c } : false }; }
+  if (g && g.type === 'grid') { const r = runOf('grid'); if (!r.rows) pub.grid = { pick: true, sports: ['mlb', 'nba', 'nfl', 'cfb'].map(k => [k, GRID_TEAMS[k].emoji + ' ' + GRID_TEAMS[k].name]) }; else pub.grid = { sport: r.sport || '', rows: r.rows.map(x => x.n), cols: r.cols.map(x => x.n), cells: r.cells.map(c => c || false), turn: r.turn, sel: r.sel, names: r.names, last: r.last || '', chk: r.chk ? { n: r.chk.n, st: r.chk.st, title: r.chk.title || '', pts: r.chk.pts || 0, r: !!r.chk.r, c: !!r.chk.c } : false }; }
   R().child('live').set(pub).catch(e => console.error(e));
   db.ref('games/' + S.code).child('live').set(fmLive()).catch(() => {});
   R().child('host').set(host).catch(() => {});
@@ -375,27 +375,29 @@ function jBack() { const r = runOf('jeop'); if (r.clue && !r.show) jShow(); r.cl
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 function gridWin(cells) { for (const l of LINES) { const s = cells[l[0]] && cells[l[0]].s; if (s != null && l.every(i => cells[i] && cells[i].s === s)) return { s, l }; } return null; }
 const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function pickGrid() {
-  if (S.gridCustom) return { sport: '', rows: S.grid.rows.map(n => ({ n })), cols: S.grid.cols.map(n => ({ n })) };
-  const on = ['mlb', 'nba', 'nfl'].filter(k => (S.gridSports || {})[k] !== false && window.GRID_TEAMS && GRID_TEAMS[k]);
-  if (!on.length) return { sport: '', rows: S.grid.rows.map(n => ({ n })), cols: S.grid.cols.map(n => ({ n })) };
-  const sp = shuf(on.filter(k => k !== S.gridLast)).concat(on.filter(k => k === S.gridLast))[0];
-  S.gridLast = sp;
-  const six = shuf(GRID_TEAMS[sp].teams).slice(0, 6).map(t => ({ n: t[0], cats: t.slice(1) }));
-  return { sport: sp, rows: six.slice(0, 3), cols: six.slice(3) };
+/* a grid for one sport: 3 teams down the side, 3 accomplishments across the top (2 common, 1 rare) */
+function pickGrid(sp) {
+  if (sp === 'custom' || !window.GRID_TEAMS || !GRID_TEAMS[sp]) return { sport: 'custom', rows: S.grid.rows.map(n => ({ n })), cols: S.grid.cols.map(n => ({ n })) };
+  const T = GRID_TEAMS[sp], A = (window.GRID_AWARDS || {})[sp] || [];
+  const rows = shuf(T.teams).slice(0, 3).map(t => ({ n: t[0], cats: T.college ? t.slice(1) : t.slice(1).map(c => c + ' players') }));
+  const rowCats = new Set(rows.flatMap(x => x.cats));
+  const ok = A.filter(a => !a.slice(2).some(c => rowCats.has(c)));            // don't pair "Played at Alabama" with Alabama
+  const easy = shuf(ok.filter(a => !a[1])), hard = shuf(ok.filter(a => a[1]));
+  const cols = shuf(easy.slice(0, 2).concat(hard.slice(0, 1)).concat(easy.slice(2)).slice(0, 3)).map(a => ({ n: a[0], cats: a.slice(2), award: true }));
+  return { sport: sp, rows, cols };
 }
-function gridBoard(r) { if (!r.rows) Object.assign(r, pickGrid()); return r; }
+function gridBoard(r) { return r; }
 const rareLbl = p => p >= 80 ? 'Ultra rare' : p >= 60 ? 'Rare' : p >= 40 ? 'Solid' : 'Common';
 const rareOf = views => Math.max(5, Math.min(100, Math.round(100 - 20 * Math.log10(Math.max(views, 1000) / 1000))));
 const tsum = (cells, s) => cells.reduce((t, c) => t + (c && c.s === s ? +c.pts || 0 : 0), 0);
 async function wikiCheck(name, rowT, colT, sport) {
   const word = (GRID_TEAMS[sport] || {}).word || '';
-  const all = [...rowT.cats, ...colT.cats].map(c => 'Category:' + c + ' players');
+  const all = [...rowT.cats, ...colT.cats].map(c => 'Category:' + c);
   const url = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&generator=search&gsrlimit=6&prop=categories&cllimit=max'
     + '&gsrsearch=' + encodeURIComponent(name + ' ' + word) + '&clcategories=' + encodeURIComponent(all.join('|'));
   const j = await fetch(url).then(x => x.json());
   const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => a.index - b.index).map(p => {
-    const c = (p.categories || []).map(x => x.title.replace(/^Category:/, '').replace(/ players$/, ''));
+    const c = (p.categories || []).map(x => x.title.replace(/^Category:/, ''));
     return { title: p.title, r: rowT.cats.some(k => c.includes(k)), c: colT.cats.some(k => c.includes(k)) };
   });
   const best = pages.find(p => p.r && p.c) || pages.find(p => p.r || p.c) || pages[0];
@@ -420,15 +422,25 @@ async function gCheck(name) {
 }
 function chkLine(c, rowT, colT) {
   if (!c) return '';
+  const pf = t => (GRID_TEAMS[runOf('grid').sport] || {}).college ? `played at ${t}` : `played for the ${t}`;
+  const is = a => colT.award ? `is listed as ${/^(Played|NFL Pro|NFL Hall|All-|Olympic)/.test(a) ? '' : 'a '}${a}` : pf(a);
   if (c.st === 'busy') return 'Checking Wikipedia…';
   if (c.st === 'manual') return 'Custom grid: you be the judge.';
   if (c.st === 'err') return 'Couldn\'t reach Wikipedia. You be the judge.';
-  if (c.st === 'none') return `✗ Couldn't find "${c.n}" as a ${rowT.n} or ${colT.n} player.`;
-  if (c.st === 'part') return `✗ ${c.title} played for the ${c.r ? rowT.n : colT.n}, but not the ${c.r ? colT.n : rowT.n}.`;
-  return `✓ ${c.title} played for both · ${rareLbl(c.pts)}: <b>${c.pts}</b> pts <span class="dim">(${Math.round(c.views / 1000).toLocaleString()}k page views last year)</span>`;
+  if (c.st === 'none') return `✗ Couldn't find "${esc(c.n)}" as a ${esc(rowT.n)} player.`;
+  if (c.st === 'part') return c.r ? `✗ ${esc(c.title)} ${esc(pf(rowT.n))}, but Wikipedia doesn't list him as ${esc(colT.n)}.` : `✗ ${esc(c.title)} ${esc(is(colT.n))}, but never ${esc(pf(rowT.n))}.`;
+  return `✓ ${esc(c.title)}: ${esc(rowT.n)} + ${esc(colT.n)} · ${rareLbl(c.pts)}: <b>${c.pts}</b> pts <span class="dim">(${Math.round(c.views / 1000).toLocaleString()}k page views last year)</span>`;
 }
 function renderGrid() {
-  const r = gridBoard(runOf('grid')), w = gridWin(r.cells), full = r.cells.every(Boolean), sp = GRID_TEAMS[r.sport];
+  const r0 = runOf('grid');
+  if (!r0.rows) {   // pick the sport
+    $('gKeys').innerHTML = 'Pick a sport for this grid';
+    $('gBody').innerHTML = `<div class="tune" style="gap:18px"><div class="tt" style="font-size:clamp(30px,4vw,56px)">Which grid?</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;width:min(1000px,95%)">
+      ${['mlb', 'nba', 'nfl', 'cfb'].filter(k => GRID_TEAMS[k]).map(k => `<button class="btn on" data-gsp="${k}" style="min-height:110px;font-size:28px;font-family:'Barlow Condensed';font-weight:800">${GRID_TEAMS[k].emoji} ${GRID_TEAMS[k].name}</button>`).join('')}</div>
+      <p class="dim" style="margin:0">Teams go down the side, accomplishments across the top. Name a player who fits both.</p><button class="btn" data-gsp="custom">Use my custom grid from Edit</button></div>`;
+    pods([0, 0], { keys: false }); $('gEnd').innerHTML = ''; return;
+  }
+  const r = gridBoard(r0), w = gridWin(r.cells), full = r.cells.every(Boolean), sp = GRID_TEAMS[r.sport];
   $('gKeys').innerHTML = (sp ? `${sp.emoji} ${sp.name} · ` : '') + 'Click a square, type the name they said, press Enter to check it' + (r.cells.some(Boolean) ? '' : ' <button class="btn" id="gNew" style="margin-left:10px">New grid</button>');
   const rows = r.rows, cols = r.cols, rowT = r.sel >= 0 ? rows[Math.floor(r.sel / 3)] : null, colT = r.sel >= 0 ? cols[r.sel % 3] : null;
   const c = r.chk, ok = c && c.st === 'yes', bad = c && (c.st === 'none' || c.st === 'part');
@@ -458,7 +470,8 @@ function gJudge(ok, name) {
   r.sel = -1; r.chk = null; r.turn = 1 - r.turn; sync();
 }
 function gTurn() { const r = runOf('grid'); r.turn = 1 - r.turn; r.sel = -1; r.chk = null; sync(); }
-function gNew() { const g = game(); if (!g) return; S.run[g.id] = fresh('grid'); sync(); }
+function gNew() { const g = game(); if (!g) return; S.run[g.id] = fresh('grid'); sync(); }   // back to the sport picker
+function gSport(sp) { const r = runOf('grid'); if (r.rows && r.cells.some(Boolean)) return; Object.assign(r, pickGrid(sp)); r.sel = -1; r.chk = null; sync(); }
 
 /* Name That Tune, with 30-second Apple Music previews (free, no sign-in).
    Songs play in a new random order each game, saving last game's songs for the end. */
@@ -703,6 +716,7 @@ $('gBody').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   if (b.dataset.jc != null) return jOpenClue(+b.dataset.jc, +b.dataset.jr);
   if (b.dataset.gi != null) return gSel(+b.dataset.gi);
+  if (b.dataset.gsp != null) return gSport(b.dataset.gsp);
   ({ jOpen: buzzOpen, jOk, jNo, jShow, jBack, gOk: () => gJudge(true, $('gName').value), gNo: () => gJudge(false, $('gName').value), gChk: () => gCheck($('gName').value), gTurn, tOpen, tReplay, tOk, tNo, tRev, tNext, pNext: pinNext, pRev: pinReveal, pSkip: pinNext, sAcc: soloAccept, sRej: soloReject, sStop: soloStop }[b.id] || (() => {}))();
 });
 $('gBody').addEventListener('keydown', e => { if (e.target.id === 'gName' && e.key === 'Enter') { e.preventDefault(); const r = runOf('grid'); if (r.chk && r.chk.n === e.target.value.trim() && r.chk.st !== 'busy') gJudge(r.chk.st === 'yes' || r.chk.st === 'manual' || r.chk.st === 'err', e.target.value); else gCheck(e.target.value); } });
@@ -731,6 +745,7 @@ function attachCmds() {
       case 'replay': tReplay(); break;
       case 'gcheck': gCheck(c.n); break;
       case 'gnew': gNew(); break;
+      case 'gsport': gSport(c.sp); break;
       case 'resetAll': resetAll(); break;
       case 'spin': spin(); break;
       case 'fshow': fmReveal(c.k, c.i, 'a'); break;
@@ -1056,6 +1071,7 @@ $('tHost').onclick = () => { const p = $('hostPop'); p.hidden = !p.hidden; if (!
 document.addEventListener('pointerdown', e => { const p = $('hostPop'); if (!p.hidden && !p.contains(e.target) && e.target.id !== 'tHost') p.hidden = true; });
 $('tEdit').onclick = () => show('edit');
 $('fsBtn').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
+if ((S.gridV || 0) < 2) { S.games.filter(g => g.type === 'grid').forEach(g => { S.run[g.id] = fresh('grid'); }); S.gridV = 2; save(); }   // grids are now teams × accomplishments
 if ((S.fmQV || 0) < 1) { S.fmLast = []; const g = fmGame(); if (g) S.run[g.id] = fresh('fm'); S.fmQV = 1; save(); }
 attachCmds(); attachFmCmds();
 const g0 = game();
