@@ -229,6 +229,8 @@ function pushLive() {
   if (g && g.type === 'tune') { const r = runOf('tune'), sg = curSong(r); pub.tune = { i: r.i, n: songs().length, p: r.p, rev: !!r.rev, to: +S.tune.to || 5 }; if (sg) { host.t = sg.t; host.ar = sg.a; if (r.rev) Object.assign(pub.tune, { t: sg.t, ar: sg.a }); } }
   if (g && g.type === 'pin') { const r = runOf('pin'); if (!r.round) { pinNewRound(r); save(); } const rd = r.round, c = pinCity(r); pub.pin = { city: c ? c[0] : '', id: rd.id, phase: rd.phase, locked: [!!rd.pins[0], !!rd.pins[1]], p: r.p, to: PIN_TO, n: r.i + 1, d: rd.phase === 'reveal' ? rd.d.map(x => x == null ? -1 : x) : false, win: rd.win, t: rd.phase === 'reveal' && c ? PinGeo([c[2], c[1]]) : false, pins: rd.phase === 'reveal' ? rd.pins.map(p => p || false) : false }; }
   if (g && isSolo(g.type)) { const r = runOf(g.type), c = r.cur; pub.solo = { type: g.type, theme: g.type === 'kab' ? r.theme.n : '', res: r.res.map(x => x ? { name: x.name, score: x.score } : false), cur: c ? { k: c.k, i: c.i, phase: c.phase, hold: !!c.hold, fb: c.fb || false, q: c.phase === 'run' ? (g.type === 'kab' ? r.theme.qs[c.i].q : r.prompts[c.i].p) : '' } : false }; }
+  if (g && g.type === 'fm') { const r = runOf('fm'); host.fm = { qs: r.qs.map(q => ({ q: q.q, a: q.a.map(x => [x.t, +x.p || 0]) })), cur: r.cur ? { k: r.cur.k, phase: r.cur.phase } : false,
+    res: r.res.map(x => x ? { name: x.name, a: [0, 1, 2, 3, 4].map(i => x.answers[i] == null ? '' : x.answers[i]), has: [0, 1, 2, 3, 4].map(i => x.answers[i] != null), m: [0, 1, 2, 3, 4].map(i => x.m[i] || ''), pts: [0, 1, 2, 3, 4].map(i => +x.pts[i] || 0), revA: [0, 1, 2, 3, 4].map(i => !!x.revA[i]), rev: [0, 1, 2, 3, 4].map(i => !!x.rev[i]) } : false) }; }
   if (g && g.type === 'grid') { const r = gridBoard(runOf('grid')); pub.grid = { sport: r.sport || '', rows: r.rows.map(x => x.n), cols: r.cols.map(x => x.n), cells: r.cells.map(c => c || false), turn: r.turn, sel: r.sel, names: r.names, last: r.last || '', chk: r.chk ? { n: r.chk.n, st: r.chk.st, title: r.chk.title || '', pts: r.chk.pts || 0, r: !!r.chk.r, c: !!r.chk.c } : false }; }
   R().child('live').set(pub).catch(e => console.error(e));
   db.ref('games/' + S.code).child('live').set(fmLive()).catch(() => {});
@@ -731,6 +733,8 @@ function attachCmds() {
       case 'gnew': gNew(); break;
       case 'resetAll': resetAll(); break;
       case 'spin': spin(); break;
+      case 'fshow': fmReveal(c.k, c.i, 'a'); break;
+      case 'fscore': fmReveal(c.k, c.i, 'p'); break;
       case 'pnext': pinNext(); break;
       case 'preveal': pinReveal(); break;
       case 'sstart': soloStart(c.k === 1 ? 1 : 0); break;
@@ -792,13 +796,7 @@ $('vEdit').addEventListener('click', e => {
    (the same protocol the old Feud board used). Questions come from the Fast Money pool. */
 const FKEY = 'xmas-feud-host-v2', FM_SECS = 40;   // seconds per player
 const top8 = r => (r.a || []).filter(x => x.t && String(x.t).trim()).sort((a, b) => b.p - a.p).slice(0, 8);
-function fmPoolAll() {
-  let rounds = null;
-  try { const F = JSON.parse(localStorage.getItem(FKEY)); if (F && Array.isArray(F.rounds)) rounds = F.rounds; } catch (e) {}
-  const pool = (rounds || FEUD.SAMPLE).filter(r => r.fm);
-  (FEUD.FM_POOL || []).forEach(r => { if (!pool.some(x => x.q === r.q)) pool.push(r); });
-  return pool.filter(r => String(r.q || '').trim() && top8(r).length);
-}
+function fmPoolAll() { return (window.FM_REAL || []).filter(r => String(r.q || '').trim() && top8(r).length); }   // classic survey questions only
 function fmPickQs() {
   const pool = fmPoolAll(), last = new Set(S.fmLast || []);
   const pick = shuf(pool.filter(r => !last.has(r.q))).concat(shuf(pool.filter(r => last.has(r.q)))).slice(0, 5);
@@ -1058,6 +1056,7 @@ $('tHost').onclick = () => { const p = $('hostPop'); p.hidden = !p.hidden; if (!
 document.addEventListener('pointerdown', e => { const p = $('hostPop'); if (!p.hidden && !p.contains(e.target) && e.target.id !== 'tHost') p.hidden = true; });
 $('tEdit').onclick = () => show('edit');
 $('fsBtn').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
+if ((S.fmQV || 0) < 1) { S.fmLast = []; const g = fmGame(); if (g) S.run[g.id] = fresh('fm'); S.fmQV = 1; save(); }
 attachCmds(); attachFmCmds();
 const g0 = game();
 show(g0 && ['jeop', 'grid', 'tune', 'fm', 'kab', 'kril', 'pin'].includes(g0.type) && location.hash === '#game' ? 'game' : (!S.roster.a.length || S.roster.pool.length) ? 'teams' : 'series');

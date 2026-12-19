@@ -7,7 +7,7 @@
 <title>Series Host</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 <style>
 :root{--ta:#d7263d;--tb:#1f9d55}
 body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;touch-action:manipulation}
@@ -48,8 +48,8 @@ input.t{width:100%;font-size:18px;padding:10px 12px;border-radius:10px;border:2p
 <main id="main"><p class="dim">Loading…</p></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="config.js?v=18"></script>
-<script src="common.js?v=18"></script>
+<script src="config.js?v=19"></script>
+<script src="common.js?v=19"></script>
 <script>
 {
 /* Host remote for the Series: shows the answers, runs the games and gives out points.
@@ -65,7 +65,7 @@ const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e
 function render() {
   const L = live, g = L.game, ae = document.activeElement;
   $('sc').innerHTML = `<span style="color:#ff8a98">${+L.sA || 0}</span> – <span style="color:#6ee7a0">${+L.sB || 0}</span>`;
-  const key = JSON.stringify([L, host.a, host.t, host.ar]);
+  const key = JSON.stringify([L, host.a, host.t, host.ar, host.fm]);
   if (key === last) return;
   if (ae && ae.tagName === 'INPUT' && main.contains(ae)) return;   // don't wipe what the host is typing
   last = key;
@@ -105,6 +105,15 @@ function render() {
       <div class="gr"><div></div>${G.cols.map(c => `<div class="h">${esc(c)}</div>`).join('')}${[0, 1, 2].map(r => `<div class="h">${esc(G.rows[r] || '')}</div>${[0, 1, 2].map(c => { const i = r * 3 + c, x = G.cells[i]; return `<button data-gi="${i}" class="${x ? (x.s ? 'b' : 'a') : ''}${G.sel === i ? ' sel' : ''}"${x ? ' disabled' : ''}>${x ? esc(x.n) : G.sel === i ? '?' : ''}</button>`; }).join('')}`).join('')}</div>
       ${G.sel >= 0 ? `<p class="dim">${esc(G.rows[Math.floor(G.sel / 3)] || '')} + ${esc(G.cols[G.sel % 3] || '')}</p><input class="t" id="gn" placeholder="Who did they name?" autocomplete="off" autocorrect="off" value="${esc(K ? K.n : '')}"><button class="btn on big" data-c="gcheck">Check it</button>${kl ? `<div class="secret"><small>Wikipedia says</small><b style="font-size:20px">${kl}</b></div>` : ''}<div class="g2"><button class="btn green big" data-c="gok">Correct</button><button class="btn red big" data-c="gno">Wrong</button></div>` : '<p class="dim">Tap the square they pick.</p>'}
       <button class="btn" data-c="gturn">Switch turn</button>${G.last ? `<p class="dim">${esc(G.last)}</p>` : ''}${G.names.length ? `<p class="dim">Used: ${G.names.map(esc).join(', ')}</p>` : ''}${pointBtns}${back}`;
+  } else if (L.view === 'game' && g && g.type === 'fm' && host.fm) {
+    const F = host.fm, tot = k => F.res[k] ? F.res[k].pts.reduce((t, p, i) => t + (F.res[k].rev[i] ? p : 0), 0) : 0;
+    const running = F.cur && F.cur.phase !== 'done';
+    h = `<h2>💰 Fast Money</h2><p class="dim">${esc(pl(0))} <b style="color:var(--ink)">${tot(0)}</b> · ${esc(pl(1))} <b style="color:var(--ink)">${tot(1)}</b>${running ? ` · ${esc(F.res[F.cur.k] ? F.res[F.cur.k].name : '')} is playing on the TV` : ''}</p>` +
+      F.qs.map((q, i) => `<div class="card"><div class="q" style="font-size:19px">${i + 1}. ${esc(q.q)}</div>
+        ${[0, 1].map(k => { const R0 = F.res[k]; if (!R0 || (running && F.cur.k === k)) return R0 ? `<p class="dim">${esc(R0.name)}: playing…</p>` : ''; const said = R0.has[i] ? (R0.a[i] || 'passed') : 'no answer';
+          return `<div style="border-left:4px solid ${k ? 'var(--tb)' : 'var(--ta)'};padding-left:10px;display:flex;flex-direction:column;gap:6px"><div><b>${esc(R0.name)}:</b> ${esc(said)} <span class="dim">→ ${R0.m[i] ? esc(R0.m[i]) + ' · ' + R0.pts[i] : 'not on the board · 0'}</span></div>
+            <div class="g2"><button class="btn${R0.revA[i] || R0.rev[i] ? '' : ' on'}" data-fa="${k}:${i}"${R0.revA[i] || R0.rev[i] || !R0.has[i] ? ' disabled' : ''}>${R0.revA[i] || R0.rev[i] ? 'Answer up ✓' : 'Show answer'}</button><button class="btn${R0.rev[i] ? '' : ' green'}" data-fp="${k}:${i}"${R0.rev[i] || !R0.has[i] ? ' disabled' : ''}>${R0.rev[i] ? 'Points up ✓' : 'Show points'}</button></div></div>`; }).join('')}
+        <details${running ? '' : ' open'}><summary class="dim" style="cursor:pointer">Survey's top answers</summary><p style="margin:6px 0 0">${q.a.map(x => `${esc(x[0])} <b style="color:var(--gold)">${x[1]}</b>`).join(' · ')}</p></details></div>`).join('') + pointBtns + back;
   } else if (L.view === 'game' && g && g.type === 'pin' && L.pin) {
     const P = L.pin, done = P.p[0] >= P.to || P.p[1] >= P.to, d = P.d || [];
     h = `<h2>📍 Pin It</h2><p class="dim">City ${P.n} · first to ${P.to} · ${esc(g.pa)} <b style="color:var(--ink)">${P.p[0]}</b> · ${esc(g.pb)} <b style="color:var(--ink)">${P.p[1]}</b></p>
@@ -147,6 +156,8 @@ main.addEventListener('click', e => {
   else if (d.gi != null) cmd('gsel', { i: +d.gi });
   else if (d.c === 'gcheck') { const n = ($('gn') && $('gn').value) || ''; if ($('gn')) $('gn').blur(); if (n.trim()) cmd('gcheck', { n: n.trim() }); }
   else if (d.c === 'gok' || d.c === 'gno') { const n = ($('gn') && $('gn').value) || ''; if ($('gn')) $('gn').blur(); cmd('gjudge', { ok: d.c === 'gok', n }); }
+  else if (d.fa) { const [k, i] = d.fa.split(':').map(Number); cmd('fshow', { k, i }); }
+  else if (d.fp) { const [k, i] = d.fp.split(':').map(Number); cmd('fscore', { k, i }); }
   else if (d.c === 'sstart') cmd('sstart', { k: +d.k });
   else if (d.c) cmd(d.c);
 });
