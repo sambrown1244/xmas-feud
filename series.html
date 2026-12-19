@@ -6,7 +6,7 @@
 <title>The Series</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 <style>
 /* Same studio look as the Feud board: studio blue, marquee gold, team red vs team green. */
 :root{--ta:#d7263d;--tb:#1f9d55}
@@ -132,6 +132,13 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 .chip{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 12px;display:flex;gap:6px;align-items:center;font-weight:700}
 .chip button{background:none;border:0;color:var(--dim);font-size:16px;padding:0 6px}
 @media(max-width:900px){.tw{grid-template-columns:1fr}}
+.pinq{font-family:"Barlow Condensed";font-weight:800;font-size:clamp(28px,3.6vw,56px);text-align:center;line-height:1.1;margin-bottom:6px}
+.pinq b{color:var(--gold)}
+.pinmap{width:100%;max-height:62vh;display:block;margin:0 auto;cursor:crosshair}
+.pinmap .nat{fill:#1d3f8f;stroke:#c9d4ff;stroke-width:1.5}
+.pinmap .sts{fill:none;stroke:rgba(201,212,255,.45);stroke-width:.8}
+.pinmap .pl{font:800 22px "Barlow Condensed",sans-serif;fill:#fff;paint-order:stroke;stroke:#06122e;stroke-width:5px}
+.pinmap .tgt{animation:tg 1s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}@keyframes tg{to{transform:scale(1.25)}}
 .join{display:flex;gap:30px;align-items:center;flex-wrap:wrap;background:rgba(11,31,82,.85);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:18px}
 .join #sqr{background:#fff;padding:8px;border-radius:10px;line-height:0}
 .join .cd{font-family:"Anton";font-size:56px;color:var(--gold);letter-spacing:.08em;line-height:1}
@@ -207,10 +214,13 @@ kbd{background:#0b1f52;border:1px solid var(--line);border-radius:5px;padding:0 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=12"></script>
-<script src="common.js?v=12"></script>
-<script src="teams.js?v=12"></script>
-<script src="songs.js?v=12"></script>
-<script src="series.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="common.js?v=13"></script>
+<script src="teams.js?v=13"></script>
+<script src="songs.js?v=13"></script>
+<script src="usmap.js?v=1"></script>
+<script src="pingeo.js?v=1"></script>
+<script src="cities.js?v=1"></script>
+<script src="series.js?v=13"></script>
 </body>
 </html>

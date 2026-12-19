@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06122e">
+<title>Pin It</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=13">
+<style>
+:root{--ta:#d7263d;--tb:#1f9d55}
+body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.bar .brand{font-size:22px}
+.sc{margin-left:auto;font-family:"Anton";font-size:20px}
+main{flex:1;display:flex;flex-direction:column;gap:12px;padding:12px 10px 18px;text-align:center}
+h2{font-family:"Anton";font-weight:400;font-size:30px;line-height:1.05;margin:0;color:var(--gold)}
+.who{font-family:"Barlow Condensed";font-weight:800;font-size:24px}
+p{margin:0;color:var(--dim);font-size:16px}
+.city{font-family:"Barlow Condensed";font-weight:800;font-size:clamp(28px,8vw,40px);line-height:1.05}
+.city b{color:var(--gold)}
+.mapwrap{position:relative;border-radius:12px;overflow:hidden;background:#0b1f52;border:2px solid var(--line)}
+svg{width:100%;display:block;touch-action:pinch-zoom}
+svg .nat{fill:#1d3f8f;stroke:#c9d4ff;stroke-width:1.5}
+svg .sts{fill:none;stroke:rgba(201,212,255,.45);stroke-width:.8}
+svg .pl{font:800 26px "Barlow Condensed",sans-serif;fill:#fff;paint-order:stroke;stroke:#06122e;stroke-width:6px}
+.lock{min-height:66px;font-size:26px;font-family:"Anton";border-radius:16px;border:0;color:#fff}
+.lock.a{background:var(--ta)}.lock.b{background:var(--tb)}
+.lock:disabled{filter:grayscale(.8) brightness(.6)}
+.zoom{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+.zoom button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:rgba(6,18,46,.85);font-size:22px;font-weight:800}
+input{width:100%;font-size:24px;padding:14px;border-radius:14px;border:2px solid var(--gold);background:#06122e;text-align:center;letter-spacing:.3em;text-transform:uppercase;-webkit-user-select:text;user-select:text}
+.side{display:grid;gap:10px}.side button{min-height:80px;border:0;border-radius:16px;font-family:"Barlow Condensed";font-weight:800;font-size:26px}
+.side .a{background:var(--ta)}.side .b{background:var(--tb)}
+.err{color:#ff8a98}
+</style>
+</head>
+<body>
+<header class="bar"><div class="brand">📍 Pin It</div><div class="sc" id="sc"></div></header>
+<main id="main"><p>Loading…</p></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="config.js?v=13"></script>
+<script src="common.js?v=13"></script>
+<script src="usmap.js?v=1"></script>
+<script>
+{
+/* A player's phone for Pin It: tap the map where the city is (tap again to move it), then lock in.
+   The TV's podium codes open this page already set to that player (?s=0 or ?s=1). */
+const $ = id => document.getElementById(id), esc = FEUD.esc, main = $('main'), M = window.US_MAP;
+const q = new URLSearchParams(location.search);
+let code = (q.get('g') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+let side = q.get('s') === '0' ? 0 : q.get('s') === '1' ? 1 : null;
+const db = FEUD.connect(), R = () => db.ref('games/' + code + '/s');
+let live = {}, mine = null, sentFor = '', mode = '', zoom = 1, view = { x: 0, y: 0 };
+const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+function set(m, html) { if (mode === m) return false; mode = m; main.innerHTML = html; return true; }
+function vb() { const w = M.w / zoom, h = M.h / zoom; view.x = Math.max(0, Math.min(M.w - w, view.x)); view.y = Math.max(0, Math.min(M.h - h, view.y)); return `${view.x} ${view.y} ${w} ${h}`; }
+function mapSvg(extra) { return `<svg viewBox="${vb()}" id="map" role="img" aria-label="Map of the United States"><path d="${M.nation}" class="nat"/><path d="${M.states}" class="sts"/><g id="marks">${extra || ''}</g></svg>`; }
+const col = s => s ? '#1f9d55' : '#d7263d';
+function render() {
+  const L = live, g = L.game, P = L.pin;
+  $('sc').innerHTML = `<span style="color:#ff8a98">${+L.sA || 0}</span> – <span style="color:#6ee7a0">${+L.sB || 0}</span>`;
+  if (side == null) return set('pick', `<h2>Who are you?</h2><div class="side"><button class="a" data-s="0">${esc(g ? g.pa : L.nA || 'Team 1')}</button><button class="b" data-s="1">${esc(g ? g.pb : L.nB || 'Team 2')}</button></div>`);
+  const name = g ? (side ? g.pb : g.pa) : (side ? L.nB : L.nA);
+  if (!g || g.type !== 'pin' || L.view !== 'game' || !P) return set('wait', `<div class="who">${esc(name || '')}</div><h2>Hang tight</h2><p>This lights up when Pin It starts.</p>`);
+  const score = `<p>${esc(g.pa)} <b style="color:#ff8a98">${P.p[0]}</b> · ${esc(g.pb)} <b style="color:#6ee7a0">${P.p[1]}</b> · first to ${P.to}</p>`;
+  if (P.phase === 'reveal') {
+    const t = P.t, d = P.d || [];
+    let marks = '';
+    if (t) { (P.pins || []).forEach((p, s) => { if (p) marks += `<line x1="${p[0]}" y1="${p[1]}" x2="${t[0]}" y2="${t[1]}" stroke="${col(s)}" stroke-width="3" stroke-dasharray="8 6"/><circle cx="${p[0]}" cy="${p[1]}" r="11" fill="${col(s)}" stroke="#fff" stroke-width="3"/>`; }); marks += `<circle cx="${t[0]}" cy="${t[1]}" r="14" fill="none" stroke="#f6c445" stroke-width="4"/><circle cx="${t[0]}" cy="${t[1]}" r="5" fill="#f6c445"/>`; }
+    const me = d[side], msg = P.win === side ? 'You got the point!' : P.win === 1 - side ? 'They were closer.' : 'Dead even!';
+    zoom = 1;
+    return set('rev:' + P.id, `<div class="city">${esc(P.city)}</div><h2>${msg}</h2><p>You were ${me < 0 ? 'not pinned' : me >= 9999 ? 'off the map' : me.toLocaleString() + ' miles off'}.</p><div class="mapwrap">${mapSvg(marks)}</div>${score}<p>Next city coming up on the TV.</p>`);
+  }
+  const locked = P.locked && P.locked[side];
+  if (locked || sentFor === P.id) return set('locked:' + P.id, `<div class="who">${esc(name || '')}</div><div class="city">Where is <b>${esc(P.city)}</b>?</div><h2>Locked in ✓</h2><p>Look at the TV.</p>${score}`);
+  if (set('open:' + P.id, `<div class="who">${esc(name || '')} · city ${P.n}</div><div class="city">Where is <b>${esc(P.city)}</b>?</div>
+    <div class="mapwrap">${mapSvg()}<div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div></div>
+    <p id="hint">Tap the map to drop your pin. Tap again to move it. Zoom with + to be precise.</p>
+    <button class="lock ${side ? 'b' : 'a'}" id="lock" disabled>LOCK IN</button>${score}`)) { mine = null; zoom = 1; view = { x: 0, y: 0 }; $('map').setAttribute('viewBox', vb()); }
+}
+function drawMine() {
+  const g = $('marks'); if (!g) return;
+  g.innerHTML = mine ? `<circle cx="${mine[0]}" cy="${mine[1]}" r="${11 / zoom + 3}" fill="${col(side)}" stroke="#fff" stroke-width="${3 / Math.sqrt(zoom)}"/>` : '';
+  $('lock').disabled = !mine;
+}
+main.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b && b.dataset.s != null) { side = +b.dataset.s; history.replaceState(null, '', '?g=' + code + '&s=' + side); mode = ''; render(); return; }
+  if (b && (b.id === 'zin' || b.id === 'zout')) {
+    const cx = mine ? mine[0] : view.x + M.w / zoom / 2, cy = mine ? mine[1] : view.y + M.h / zoom / 2;
+    zoom = b.id === 'zin' ? Math.min(4, zoom * 2) : Math.max(1, zoom / 2);
+    view.x = cx - M.w / zoom / 2; view.y = cy - M.h / zoom / 2; $('map').setAttribute('viewBox', vb()); drawMine(); return;
+  }
+  if (b && b.id === 'lock') {
+    const P = live.pin; if (!mine || !P) return;
+    sentFor = P.id; vib(60);
+    R().child('pin/' + P.id + '/' + (side ? 'b' : 'a')).set({ x: +mine[0].toFixed(1), y: +mine[1].toFixed(1) });
+    mode = ''; render(); return;
+  }
+  const svg = e.target.closest('#map');
+  if (svg && mode.startsWith('open:')) {
+    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse()); mine = [p.x, p.y]; vib(15); drawMine();
+  }
+});
+function askCode(err) {
+  mode = 'code';
+  main.innerHTML = `<h2>Pin It</h2><p>Type the 4-letter code on the TV.</p><input id="ci" maxlength="4" autocapitalize="characters" autocomplete="off" value="${esc(code)}"><button class="btn on" id="cg" style="min-height:56px;font-size:20px">Next</button>${err ? `<p class="err">${esc(err)}</p>` : ''}`;
+  $('cg').onclick = () => { code = $('ci').value.toUpperCase().replace(/[^A-Z]/g, ''); if (code.length === 4) start(); else askCode('Codes are 4 letters.'); };
+}
+function start() {
+  if (!db) { main.innerHTML = '<h2>Not set up yet</h2><p>The live connection isn\'t configured. Tell the host.</p>'; return; }
+  R().child('live').on('value', s => { if (!s.exists()) { askCode('No game with that code is running. Check the TV.'); return; } live = s.val() || {}; render(); }, () => askCode('Couldn\'t reach the game.'));
+}
+if (code.length === 4) start(); else askCode();
+}
+</script>
+</body>
+</html>

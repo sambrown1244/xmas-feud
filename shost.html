@@ -7,7 +7,7 @@
 <title>Series Host</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 <style>
 :root{--ta:#d7263d;--tb:#1f9d55}
 body{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;touch-action:manipulation}
@@ -48,8 +48,8 @@ input.t{width:100%;font-size:18px;padding:10px 12px;border-radius:10px;border:2p
 <main id="main"><p class="dim">Loading…</p></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="config.js?v=12"></script>
-<script src="common.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="common.js?v=13"></script>
 <script>
 {
 /* Host remote for the Series: shows the answers, runs the games and gives out points.
@@ -105,6 +105,14 @@ function render() {
       <div class="gr"><div></div>${G.cols.map(c => `<div class="h">${esc(c)}</div>`).join('')}${[0, 1, 2].map(r => `<div class="h">${esc(G.rows[r] || '')}</div>${[0, 1, 2].map(c => { const i = r * 3 + c, x = G.cells[i]; return `<button data-gi="${i}" class="${x ? (x.s ? 'b' : 'a') : ''}${G.sel === i ? ' sel' : ''}"${x ? ' disabled' : ''}>${x ? esc(x.n) : G.sel === i ? '?' : ''}</button>`; }).join('')}`).join('')}</div>
       ${G.sel >= 0 ? `<p class="dim">${esc(G.rows[Math.floor(G.sel / 3)] || '')} + ${esc(G.cols[G.sel % 3] || '')}</p><input class="t" id="gn" placeholder="Who did they name?" autocomplete="off" autocorrect="off" value="${esc(K ? K.n : '')}"><button class="btn on big" data-c="gcheck">Check it</button>${kl ? `<div class="secret"><small>Wikipedia says</small><b style="font-size:20px">${kl}</b></div>` : ''}<div class="g2"><button class="btn green big" data-c="gok">Correct</button><button class="btn red big" data-c="gno">Wrong</button></div>` : '<p class="dim">Tap the square they pick.</p>'}
       <button class="btn" data-c="gturn">Switch turn</button>${G.last ? `<p class="dim">${esc(G.last)}</p>` : ''}${G.names.length ? `<p class="dim">Used: ${G.names.map(esc).join(', ')}</p>` : ''}${pointBtns}${back}`;
+  } else if (L.view === 'game' && g && g.type === 'pin' && L.pin) {
+    const P = L.pin, done = P.p[0] >= P.to || P.p[1] >= P.to, d = P.d || [];
+    h = `<h2>📍 Pin It</h2><p class="dim">City ${P.n} · first to ${P.to} · ${esc(g.pa)} <b style="color:var(--ink)">${P.p[0]}</b> · ${esc(g.pb)} <b style="color:var(--ink)">${P.p[1]}</b></p>
+      <div class="q">Where is ${esc(P.city)}?</div>
+      ${P.phase === 'reveal' ? `<div class="secret"><small>Result</small><b style="font-size:20px">${[0, 1].map(s => `${esc(pl(s))}: ${d[s] < 0 ? 'no pin' : d[s] >= 9999 ? 'off the map' : d[s].toLocaleString() + ' mi'}`).join(' · ')}</b></div>
+        ${done ? `<div class="st">${esc(P.p[0] >= P.to ? g.pa : g.pb)} wins Pin It!</div>` : '<button class="btn on big" data-c="pnext">Next city</button>'}`
+      : `<div class="st">${[0, 1].map(s => `${esc(pl(s))} ${P.locked[s] ? '✓' : '…'}`).join(' · ')}</div><div class="g2"><button class="btn on big" data-c="preveal"${P.locked[0] || P.locked[1] ? '' : ' disabled'}>Reveal now</button><button class="btn big" data-c="pnext">Skip city</button></div><p class="dim">It reveals by itself once both are locked in.</p>`}
+      ${pointBtns}${back}`;
   } else if (L.view === 'game' && g && (g.type === 'kab' || g.type === 'kril') && L.solo) {
     const O = L.solo, c = O.cur || {}, running = c.phase === 'run', f = c.fb || {};
     h = `<h2>${g.type === 'kab' ? '💥 Kabloom' : '🦐 Krillion'}</h2>${O.theme ? `<p class="dim">Theme: ${esc(O.theme)}</p>` : ''}

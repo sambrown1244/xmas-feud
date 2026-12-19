@@ -127,8 +127,8 @@ const T0 = ['All I Want for Christmas Is You - Mariah Carey', 'Last Christmas - 
   'Wagon Wheel - Darius Rucker', 'Stick Season - Noah Kahan', 'Don\'t Stop Believin\' - Journey', 'Livin\' on a Prayer - Bon Jovi'].join('\n');
 const G0 = [
   { t: 'Fast Money', type: 'fm' }, { t: 'Jeopardy', type: 'jeop' }, { t: 'Krillion', type: 'link', url: 'https://krillion.io' },
-  { t: 'Kabloom', type: 'link', url: 'https://kabloom.io' }, { t: 'Immaculate Grid', type: 'grid' }, { t: 'Name That Tune', type: 'tune' }];
-const TYPES = { fm: 'Fast Money', jeop: 'Jeopardy', grid: 'Immaculate Grid', tune: 'Name That Tune', link: 'Link to a website', other: 'Played offline' };
+  { t: 'Kabloom', type: 'link', url: 'https://kabloom.io' }, { t: 'Immaculate Grid', type: 'grid' }, { t: 'Name That Tune', type: 'tune' }, { t: 'Pin It', type: 'pin' }];
+const TYPES = { pin: 'Pin It (map)', fm: 'Fast Money', jeop: 'Jeopardy', grid: 'Immaculate Grid', tune: 'Name That Tune', link: 'Link to a website', other: 'Played offline' };
 
 /* ---------- state ---------- */
 let S;
@@ -137,6 +137,7 @@ if (!S || !Array.isArray(S.games)) S = {};
 S.nA = S.nA || ''; S.nB = S.nB || '';
 S.games = S.games || G0.map(g => Object.assign({ id: uid(), pa: '', pb: '', w: -1 }, g));
 S.games.forEach(g => { if (g.type === 'kril') { g.type = 'link'; g.url = 'https://krillion.io'; } if (g.type === 'kab') { g.type = 'link'; g.url = 'https://kabloom.io'; } });
+if (!S.games.some(g => g.type === 'pin')) S.games.push({ id: uid(), t: 'Pin It', type: 'pin', pa: '', pb: '', w: -1 });
 /* Jeopardy category pool (older saves kept their 5 edited categories in S.jeop) */
 S.jpool = S.jpool || structuredClone(S.jeop || J0); delete S.jeop;
 if ((S.jpoolV || 0) < 1) { J1.forEach(c => { if (!S.jpool.some(x => x.n === c.n)) S.jpool.push(structuredClone(c)); }); S.jpoolV = 1; }
@@ -167,6 +168,7 @@ function fresh(type) {
   if (type === 'jeop') return { type, cats: pickBoard(), used: {}, p: [0, 0], clue: null, show: false };
   if (type === 'grid') return Object.assign({ type, cells: Array(9).fill(null), turn: 0, sel: -1, names: [], last: '', chk: null }, pickGrid());
   if (type === 'fm') return { type, qs: fmPickQs(), res: [null, null], cur: null };
+  if (type === 'pin') return { type, order: pinOrder(), i: 0, p: [0, 0], round: null };
   if (type === 'kab') return { type, theme: pickKab(), res: [null, null], cur: null };
   if (type === 'kril') return { type, prompts: pickKril(), res: [null, null], cur: null };
   if (type === 'tune') return { type, i: 0, p: [0, 0], rev: false, order: tuneOrder(songs()) };
@@ -225,6 +227,7 @@ function pushLive() {
   if (g && g.type === 'jeop') { const r = runOf('jeop'); pub.jeop = { p: r.p, used: Object.keys(r.used), clue: r.clue || false, show: !!r.show, cats: jcats().map(c => c.n) };
     if (r.clue) { const c = jcats()[r.clue.c].c[r.clue.r]; pub.jeop.q = c.q; host.a = c.a; if (r.show) pub.jeop.a = c.a; } }
   if (g && g.type === 'tune') { const r = runOf('tune'), sg = curSong(r); pub.tune = { i: r.i, n: songs().length, p: r.p, rev: !!r.rev, to: +S.tune.to || 5 }; if (sg) { host.t = sg.t; host.ar = sg.a; if (r.rev) Object.assign(pub.tune, { t: sg.t, ar: sg.a }); } }
+  if (g && g.type === 'pin') { const r = runOf('pin'); if (!r.round) { pinNewRound(r); save(); } const rd = r.round, c = pinCity(r); pub.pin = { city: c ? c[0] : '', id: rd.id, phase: rd.phase, locked: [!!rd.pins[0], !!rd.pins[1]], p: r.p, to: PIN_TO, n: r.i + 1, d: rd.phase === 'reveal' ? rd.d.map(x => x == null ? -1 : x) : false, win: rd.win, t: rd.phase === 'reveal' && c ? PinGeo([c[2], c[1]]) : false, pins: rd.phase === 'reveal' ? rd.pins.map(p => p || false) : false }; }
   if (g && isSolo(g.type)) { const r = runOf(g.type), c = r.cur; pub.solo = { type: g.type, theme: g.type === 'kab' ? r.theme.n : '', res: r.res.map(x => x ? { name: x.name, score: x.score } : false), cur: c ? { k: c.k, i: c.i, phase: c.phase, hold: !!c.hold, fb: c.fb || false, q: c.phase === 'run' ? (g.type === 'kab' ? r.theme.qs[c.i].q : r.prompts[c.i].p) : '' } : false }; }
   if (g && g.type === 'grid') { const r = gridBoard(runOf('grid')); pub.grid = { sport: r.sport || '', rows: r.rows.map(x => x.n), cols: r.cols.map(x => x.n), cells: r.cells.map(c => c || false), turn: r.turn, sel: r.sel, names: r.names, last: r.last || '', chk: r.chk ? { n: r.chk.n, st: r.chk.st, title: r.chk.title || '', pts: r.chk.pts || 0, r: !!r.chk.r, c: !!r.chk.c } : false }; }
   R().child('live').set(pub).catch(e => console.error(e));
@@ -306,6 +309,7 @@ function renderGame() {
   else if (g.type === 'grid') renderGrid();
   else if (g.type === 'tune') renderTune();
   else if (g.type === 'fm') renderFM();
+  else if (g.type === 'pin') renderPin();
   else if (isSolo(g.type)) renderSolo();
 }
 /* a QR code as an image, drawn once per link and reused */
@@ -319,11 +323,11 @@ function qrImg(url, size) {
 }
 const buzzUrl = s => new URL('buzz.html?g=' + S.code + '&s=' + s, location.href).href;
 function pods(pts, opts = {}) {
-  const qr = opts.keys !== false && db;   // buzzer games get a scan-to-buzz code on each podium
+  const qrFor = opts.qrUrl || (opts.keys !== false && db ? buzzUrl : null), qr = !!qrFor, ql = opts.qrLabel || 'Scan to buzz';   // a scan code on each podium
   $('pods').innerHTML = [0, 1].map(s => `<div class="pod ${s ? 'b' : 'a'}${B.who === s || opts.turn === s ? ' hot' : ''}${B.locked[s] ? ' out' : ''}">
-    ${qr && !s ? `<div class="pq">${qrImg(buzzUrl(s), 90)}<small>Scan to buzz</small></div>` : ''}
+    ${qr && !s ? `<div class="pq">${qrImg(qrFor(s), 90)}<small>${ql}</small></div>` : ''}
     <div class="nm"${s ? ' style="text-align:right;margin-left:auto"' : ''}>${esc(pn(s))}<small>${esc(tn(s))}${opts.keys === false ? '' : ` · or press <kbd>${s ? 'L' : 'A'}</kbd>`}</small></div>${pts ? `<div class="pt">${pts[s]}</div>` : ''}
-    ${qr && s ? `<div class="pq"><small style="text-align:right">Scan to buzz</small>${qrImg(buzzUrl(s), 90)}</div>` : ''}</div>`).join('');
+    ${qr && s ? `<div class="pq"><small style="text-align:right">${ql}</small>${qrImg(qrFor(s), 90)}</div>` : ''}</div>`).join('');
 }
 function endBar(msg, lead) {
   const g = game();
@@ -337,7 +341,7 @@ $('gKeys').addEventListener('click', e => {
   if (Object.keys(r.used).length && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again: new board, scores reset'; setTimeout(() => { if (b.isConnected) { b.textContent = 'New board'; delete b.dataset.armed; } }, 3000); return; }
   S.run[g.id] = fresh('jeop'); buzzReset(); sync();
 });
-$('backS').onclick = () => { buzzReset(); clipStop(); show('series'); };
+$('backS').onclick = () => { buzzReset(); clipStop(); if (pinRef) { pinRef.off(); pinRef = null; } show('series'); };
 
 /* Jeopardy */
 function renderJeop() {
@@ -622,12 +626,82 @@ function renderSolo() {
 $('gBody').addEventListener('keydown', e => { if (e.target.id === 'sIn' && e.key === 'Enter') { e.preventDefault(); const v = e.target.value; e.target.value = ''; soloSubmit(v); } });
 $('gBody').addEventListener('click', e => { const b = e.target.closest('[data-ss]'); if (b) soloStart(+b.dataset.ss); });
 
+/* ---------- Pin It ----------
+   A city comes up; each player drops a pin on a blank U.S. map (on their phone via pin.html, or by
+   clicking the TV). Closest pin wins the point; first to 5. Distances are real miles: the map uses the
+   Albers USA projection (pingeo.js), so a pin converts back to latitude and longitude. */
+const PIN_TO = 5;
+const miles = (a, b) => { const R = 3958.8, t = x => x * Math.PI / 180, dl = t(b[0] - a[0]), dp = t(b[1] - a[1]); const h = Math.sin(dp / 2) ** 2 + Math.cos(t(a[1])) * Math.cos(t(b[1])) * Math.sin(dl / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+function pinOrder() {
+  const all = window.PIN_CITIES || []; let hist = S.pinHist || [];
+  if (all.length && all.every(c => hist.includes(c[0]))) hist = S.pinHist = [];
+  const seen = new Set(hist), idx = all.map((_, i) => i);
+  return shuf(idx.filter(i => !seen.has(all[i][0]))).concat(shuf(idx.filter(i => seen.has(all[i][0]))));
+}
+const pinCity = r => (window.PIN_CITIES || [])[r.order[r.i]];
+function pinNewRound(r) { r.round = { id: Date.now().toString(36), phase: 'open', pins: [null, null], d: [null, null], win: -1 }; pinAttach(r); }
+let pinRef = null;
+function pinAttach(r) {
+  if (pinRef) pinRef.off(); pinRef = null; if (!db || !r.round) return;
+  const id = r.round.id;
+  pinRef = R().child('pin/' + id);
+  pinRef.on('value', s => {
+    const v = s.val() || {}, rr = runOf('pin'); if (rr !== r || !r.round || r.round.id !== id || r.round.phase !== 'open') return;
+    let ch = false;
+    ['a', 'b'].forEach((k, side) => { const p = v[k]; if (p && !r.round.pins[side] && isFinite(p.x) && isFinite(p.y)) { r.round.pins[side] = [+p.x, +p.y]; ch = true; tone(880, .08, 'square', .12); } });
+    if (ch) { if (r.round.pins[0] && r.round.pins[1]) setTimeout(() => pinReveal(), 700); sync(); }
+  });
+}
+function pinReveal() {
+  const r = runOf('pin'), rd = r.round; if (!rd || rd.phase !== 'open' || !(rd.pins[0] || rd.pins[1])) return;
+  const c = pinCity(r), target = [c[2], c[1]];
+  rd.d = rd.pins.map(p => { if (!p) return null; const ll = window.PinGeo && PinGeo.invert(p); return ll ? Math.round(miles(ll, target)) : 9999; });
+  const [a, b] = rd.d;
+  rd.win = a == null ? 1 : b == null ? 0 : a === b ? -1 : a < b ? 0 : 1;
+  if (rd.win >= 0) r.p[rd.win]++;
+  rd.phase = 'reveal'; ding(); if (rd.win >= 0 && r.p[rd.win] >= PIN_TO) setTimeout(fanfare, 600);
+  S.pinHist = S.pinHist || []; if (!S.pinHist.includes(c[0])) S.pinHist.push(c[0]);
+  sync();
+}
+function pinNext() { const r = runOf('pin'); if (r.p[0] >= PIN_TO || r.p[1] >= PIN_TO) return; if (r.round && r.round.phase === 'open' && !(r.round.pins[0] || r.round.pins[1])) { const c = pinCity(r); if (c) { S.pinHist = S.pinHist || []; S.pinHist.push(c[0]); } } r.i = (r.i + 1) % r.order.length; pinNewRound(r); sync(); }
+const pinUrl = s => new URL('pin.html?g=' + S.code + '&s=' + s, location.href).href;
+function renderPin() {
+  const r = runOf('pin'); if (!r.round) { pinNewRound(r); save(); } else if (!pinRef && r.round.phase === 'open') pinAttach(r);
+  const rd = r.round, c = pinCity(r), M = window.US_MAP, won = r.p[0] >= PIN_TO ? 0 : r.p[1] >= PIN_TO ? 1 : -1;
+  $('gKeys').innerHTML = `First to ${PIN_TO} · pin on your phone (scan your code) or click the map`;
+  const turn = !rd.pins[0] ? 0 : !rd.pins[1] ? 1 : -1;
+  const col = s => s ? '#1f9d55' : '#d7263d';
+  let marks = '';
+  if (rd.phase === 'reveal' && c) {
+    const t = PinGeo([c[2], c[1]]);
+    rd.pins.forEach((p, s) => { if (p) marks += `<line x1="${p[0]}" y1="${p[1]}" x2="${t[0]}" y2="${t[1]}" stroke="${col(s)}" stroke-width="3" stroke-dasharray="8 6"/>`; });
+    rd.pins.forEach((p, s) => { if (p) marks += `<circle cx="${p[0]}" cy="${p[1]}" r="11" fill="${col(s)}" stroke="#fff" stroke-width="3"/><text x="${p[0]}" y="${p[1] - 18}" text-anchor="middle" class="pl">${esc(pn(s))}: ${rd.d[s] >= 9999 ? 'off the map' : rd.d[s].toLocaleString() + ' mi'}</text>`; });
+    marks += `<g class="tgt"><circle cx="${t[0]}" cy="${t[1]}" r="16" fill="none" stroke="#f6c445" stroke-width="4"/><circle cx="${t[0]}" cy="${t[1]}" r="6" fill="#f6c445"/></g><text x="${t[0]}" y="${t[1] + 36}" text-anchor="middle" class="pl" style="fill:#f6c445">${esc(c[0])}</text>`;
+  }
+  const st = won >= 0 ? `${esc(pn(won))} wins Pin It!` : rd.phase === 'reveal'
+    ? (rd.win >= 0 ? `<b style="color:var(--gold)">${esc(pn(rd.win))}</b>&nbsp;was closer: ${rd.d[rd.win].toLocaleString()} miles vs ${rd.d[1 - rd.win] == null ? 'no pin' : rd.d[1 - rd.win] >= 9999 ? 'off the map' : rd.d[1 - rd.win].toLocaleString()}. Point!` : 'Dead even! No point.')
+    : `${[0, 1].map(s => `${esc(pn(s))} ${rd.pins[s] ? '✓' : '…'}`).join(' &nbsp;·&nbsp; ')}${turn >= 0 ? `<span class="dim" style="margin-left:14px;font-size:16px">or ${esc(pn(turn))} clicks the map</span>` : ''}`;
+  $('gBody').innerHTML = `<div class="pinq">${c ? `Where is <b>${esc(c[0])}</b>?` : 'Out of cities!'}<span class="dim" style="font-size:.5em;margin-left:12px">city ${r.i + 1}</span></div>
+    <svg viewBox="0 0 ${M.w} ${M.h}" class="pinmap" id="pinmap" role="img" aria-label="Map of the United States"><path d="${M.nation}" class="nat"/><path d="${M.states}" class="sts"/>${marks}</svg>
+    <div class="status" style="margin-top:10px"><span class="sp">${st}</span>${won >= 0 ? '' : rd.phase === 'reveal' ? '<button class="btn on" id="pNext">Next city</button>' : `<button class="btn" id="pRev"${rd.pins[0] || rd.pins[1] ? '' : ' disabled'}>Reveal now</button><button class="btn" id="pSkip">Skip city</button>`}</div>`;
+  pods(r.p, { keys: false, qrUrl: db ? pinUrl : null, qrLabel: 'Scan to pin' });
+  if (won >= 0) endBar(`${pn(won)} wins Pin It, ${r.p[won]}-${r.p[1 - won]}!`, won); else $('gEnd').innerHTML = '';
+}
+$('gBody').addEventListener('click', e => {
+  const svg = e.target.closest('#pinmap'); if (!svg) return;
+  const r = runOf('pin'), rd = r.round; if (!rd || rd.phase !== 'open') return;
+  const side = !rd.pins[0] ? 0 : !rd.pins[1] ? 1 : -1; if (side < 0) return;
+  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  if (db) R().child('pin/' + rd.id + '/' + (side ? 'b' : 'a')).set({ x: +p.x.toFixed(1), y: +p.y.toFixed(1) });
+  else { rd.pins[side] = [p.x, p.y]; tone(880, .08, 'square', .12); if (rd.pins[0] && rd.pins[1]) setTimeout(pinReveal, 700); sync(); }
+});
+
 /* clicks and keys inside a game */
 $('gBody').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   if (b.dataset.jc != null) return jOpenClue(+b.dataset.jc, +b.dataset.jr);
   if (b.dataset.gi != null) return gSel(+b.dataset.gi);
-  ({ jOpen: buzzOpen, jOk, jNo, jShow, jBack, gOk: () => gJudge(true, $('gName').value), gNo: () => gJudge(false, $('gName').value), gChk: () => gCheck($('gName').value), gTurn, tOpen, tReplay, tOk, tNo, tRev, tNext, sAcc: soloAccept, sRej: soloReject, sStop: soloStop }[b.id] || (() => {}))();
+  ({ jOpen: buzzOpen, jOk, jNo, jShow, jBack, gOk: () => gJudge(true, $('gName').value), gNo: () => gJudge(false, $('gName').value), gChk: () => gCheck($('gName').value), gTurn, tOpen, tReplay, tOk, tNo, tRev, tNext, pNext: pinNext, pRev: pinReveal, pSkip: pinNext, sAcc: soloAccept, sRej: soloReject, sStop: soloStop }[b.id] || (() => {}))();
 });
 $('gBody').addEventListener('keydown', e => { if (e.target.id === 'gName' && e.key === 'Enter') { e.preventDefault(); const r = runOf('grid'); if (r.chk && r.chk.n === e.target.value.trim() && r.chk.st !== 'busy') gJudge(r.chk.st === 'yes' || r.chk.st === 'manual' || r.chk.st === 'err', e.target.value); else gCheck(e.target.value); } });
 document.addEventListener('keydown', e => {
@@ -657,6 +731,8 @@ function attachCmds() {
       case 'gnew': gNew(); break;
       case 'resetAll': resetAll(); break;
       case 'spin': spin(); break;
+      case 'pnext': pinNext(); break;
+      case 'preveal': pinReveal(); break;
       case 'sstart': soloStart(c.k === 1 ? 1 : 0); break;
       case 'sacc': soloAccept(); break;
       case 'srej': soloReject(); break;
@@ -851,7 +927,7 @@ function resetAll() {
 }
 /* just the game on screen: fresh board, scores to zero, its point taken back */
 function gameReset() {
-  const g = game(); if (!g || !['jeop', 'grid', 'tune', 'fm', 'kab', 'kril'].includes(g.type)) return;
+  const g = game(); if (!g || !['jeop', 'grid', 'tune', 'fm', 'kab', 'kril', 'pin'].includes(g.type)) return;
   buzzReset(); clipStop(); if (g.type === 'fm') fmDetach();
   S.run[g.id] = fresh(g.type); g.w = -1;
   sync(); if (g.type === 'tune') loadClip();
@@ -950,6 +1026,6 @@ $('tEdit').onclick = () => show('edit');
 $('fsBtn').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
 attachCmds(); attachFmCmds();
 const g0 = game();
-show(g0 && ['jeop', 'grid', 'tune', 'fm', 'kab', 'kril'].includes(g0.type) && location.hash === '#game' ? 'game' : (!S.roster.a.length || S.roster.pool.length) ? 'teams' : 'series');
+show(g0 && ['jeop', 'grid', 'tune', 'fm', 'kab', 'kril', 'pin'].includes(g0.type) && location.hash === '#game' ? 'game' : (!S.roster.a.length || S.roster.pool.length) ? 'teams' : 'series');
 fmResume();
 }
